@@ -1,0 +1,1013 @@
+openapi: 3.1.0
+info:
+  title: testdesk API
+  version: 0.1.0
+  description: |
+    Test cases, test runs and bug reports for small QA teams.
+    Every route under /projects/{projectId} answers 404 to a user who is not a member,
+    so ids of other teams' projects do not leak.
+    Errors always have the body `{ "error": { "code", "message", "fields"? } }`.
+    Mutating requests must carry an Origin header equal to the app origin (CSRF guard).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /api
+security:
+  - session: []
+tags:
+  - name: auth
+    description: 'Sign up, log in, log out, current user'
+  - name: projects
+    description: 'Projects, members and the dashboard'
+  - name: cases
+    description: 'Test cases and their CSV export'
+  - name: runs
+    description: 'Test runs, results per case and their CSV export'
+  - name: bugs
+    description: 'Bug reports and their status flow'
+  - name: health
+    description: 'Liveness check for uptime monitors'
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: health
+      summary: Liveness and database check
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /auth/signup:
+    post:
+      tags: [auth]
+      operationId: signup
+      summary: Create an account and start a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupInput' }
+      responses:
+        '201':
+          description: Account created; Set-Cookie carries the session
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Log in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: Logged in
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401':
+          description: Email or password is wrong (one message for both cases)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End the current session
+      responses:
+        '204': { description: Logged out; session row deleted and cookie cleared }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: me
+      summary: The logged-in user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: Projects I am a member of
+      responses:
+        '200':
+          description: My projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProjectSummary' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [projects]
+      operationId: createProject
+      summary: Create a project; the creator becomes its owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /projects/{projectId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [projects]
+      operationId: getProject
+      summary: One project
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Project' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [projects]
+      operationId: deleteProject
+      summary: Soft-delete a project (owner only)
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/members:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [projects]
+      operationId: listMembers
+      summary: Members of a project
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Member' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [projects]
+      operationId: addMember
+      summary: Add a registered user by email (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /projects/{projectId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [projects]
+      operationId: removeMember
+      summary: Remove a member (owner only; the last owner cannot be removed)
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /projects/{projectId}/cases:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [cases]
+      operationId: listCases
+      summary: Test cases, newest first
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: Search in title }
+        - { name: tag, in: query, schema: { type: string, maxLength: 50 } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: One page of cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TestCase' }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  pageSize: { type: integer, minimum: 1, maximum: 100 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [cases]
+      operationId: createCase
+      summary: Create a test case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestCaseInput' }
+      responses:
+        '201':
+          description: Created; `duplicateTitle` is true when another case has the same title
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestCase' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/cases/export:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [cases]
+      operationId: exportCases
+      summary: CSV of test cases (same filters as the list, no paging)
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: tag, in: query, schema: { type: string, maxLength: 50 } }
+      responses:
+        '200':
+          description: |
+            UTF-8 CSV with BOM so Excel reads Thai text. Columns: id, title, priority, tags,
+            preconditions, steps, expected_result, updated_at. Cells starting with = + - @ tab or CR
+            are prefixed with a single quote (formula injection guard).
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/cases/{caseId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/caseId'
+    get:
+      tags: [cases]
+      operationId: getCase
+      summary: One test case
+      responses:
+        '200':
+          description: The case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestCase' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [cases]
+      operationId: updateCase
+      summary: Edit a test case (runs already started keep their copy)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestCasePatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestCase' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [cases]
+      operationId: deleteCase
+      summary: Soft-delete a test case
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/runs:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [runs]
+      operationId: listRuns
+      summary: Test runs, newest first
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: One page of runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RunSummary' }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  pageSize: { type: integer, minimum: 1, maximum: 100 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [runs]
+      operationId: createRun
+      summary: Start a run; each chosen case is copied into the run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, caseIds]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                type: { $ref: '#/components/schemas/RunType' }
+                caseIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/runId'
+    get:
+      tags: [runs]
+      operationId: getRun
+      summary: A run with all its run cases and results
+      responses:
+        '200':
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/runs/{runId}/cases/{runCaseId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/runId'
+      - name: runCaseId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [runs]
+      operationId: setResult
+      summary: Record the result of one run case
+      description: |
+        Optimistic concurrency: send the `version` you last saw. If someone changed the
+        result since, the API answers 409 with the current run case and changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [result, version]
+              additionalProperties: false
+              properties:
+                result: { $ref: '#/components/schemas/Result' }
+                note: { type: string, maxLength: 2000 }
+                version: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunCase' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Version is stale, or the run is closed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      current: { $ref: '#/components/schemas/RunCase' }
+
+  /projects/{projectId}/runs/{runId}/close:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/runId'
+    post:
+      tags: [runs]
+      operationId: closeRun
+      summary: Close a run; it becomes read only. Closing a closed run returns it unchanged.
+      responses:
+        '200':
+          description: Closed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/runs/{runId}/export:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/runId'
+    get:
+      tags: [runs]
+      operationId: exportRun
+      summary: CSV of a run's results
+      responses:
+        '200':
+          description: |
+            UTF-8 CSV with BOM. Columns: case_title, priority, result, note, updated_by, updated_at.
+            Same formula injection guard as the cases export.
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/bugs:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [bugs]
+      operationId: listBugs
+      summary: Bug reports, newest first
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BugStatus' } }
+        - { name: severity, in: query, schema: { $ref: '#/components/schemas/Severity' } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: One page of bugs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Bug' }
+                  total: { type: integer, minimum: 0 }
+                  page: { type: integer, minimum: 1 }
+                  pageSize: { type: integer, minimum: 1, maximum: 100 }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [bugs]
+      operationId: createBug
+      summary: Create a bug report, optionally from a failed run case
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: A UUID made by the client per form. The same key twice returns the first bug.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BugInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bug' }
+        '200':
+          description: Same Idempotency-Key seen before; the existing bug
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bug' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: runCaseId does not have result `fail`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /projects/{projectId}/bugs/{bugId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/bugId'
+    get:
+      tags: [bugs]
+      operationId: getBug
+      summary: One bug report
+      responses:
+        '200':
+          description: The bug
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bug' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [bugs]
+      operationId: updateBug
+      summary: Edit bug fields (status changes go through /transition)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BugPatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bug' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [bugs]
+      operationId: deleteBug
+      summary: Soft-delete a bug report
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/bugs/{bugId}/transition:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - $ref: '#/components/parameters/bugId'
+    post:
+      tags: [bugs]
+      operationId: transitionBug
+      summary: Move a bug to its next status
+      description: |
+        Allowed moves: open->in_progress, in_progress->fixed, fixed->verified, verified->closed,
+        fixed->reopened, reopened->in_progress. Anything else is 409 and nothing changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              additionalProperties: false
+              properties:
+                to: { $ref: '#/components/schemas/BugStatus' }
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bug' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /projects/{projectId}/dashboard:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [projects]
+      operationId: getDashboard
+      summary: Pass rate of the latest 5 runs, open bugs by severity, recent activity
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: sid
+      description: httpOnly, Secure, SameSite=Lax, 7 days. Only a SHA-256 hash of the value is stored.
+
+  headers:
+    SessionCookie:
+      description: sid=<random 32 bytes, base64url>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800
+      schema: { type: string }
+
+  parameters:
+    projectId: { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+    caseId: { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+    runId: { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+    bugId: { name: bugId, in: path, required: true, schema: { type: string, format: uuid } }
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+
+  responses:
+    Invalid:
+      description: Validation failed; `fields` maps field name to message
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: No valid session
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Member but not owner
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Does not exist, is deleted, or the user is not a member of the project
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: The request breaks a rule of the current state
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many attempts; Retry-After says when to try again
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Database not reachable (for example a cold start); try again
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [validation_failed, not_found, invalid_transition] }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    Role: { type: string, enum: [owner, member] }
+    Priority: { type: string, enum: [low, medium, high, critical] }
+    RunType: { type: string, enum: [regression, smoke, uat] }
+    RunStatus: { type: string, enum: [open, closed] }
+    Result: { type: string, enum: [untested, pass, fail, blocked, skipped] }
+    Severity: { type: string, enum: [minor, major, critical, blocker] }
+    BugStatus: { type: string, enum: [open, in_progress, fixed, verified, closed, reopened] }
+
+    SignupInput:
+      type: object
+      required: [email, password, displayName]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+
+    User:
+      type: object
+      required: [id, email, displayName]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+
+    ProjectInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+
+    Project:
+      type: object
+      required: [id, name, description, myRole, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        myRole: { $ref: '#/components/schemas/Role' }
+        createdAt: { type: string, format: date-time }
+
+    ProjectSummary:
+      allOf:
+        - $ref: '#/components/schemas/Project'
+        - type: object
+          required: [openBugs, lastRunAt]
+          properties:
+            openBugs: { type: integer, minimum: 0 }
+            lastRunAt: { type: [string, 'null'], format: date-time }
+
+    Member:
+      type: object
+      required: [userId, email, displayName, role]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+
+    Step:
+      type: object
+      required: [action, expected]
+      additionalProperties: false
+      properties:
+        action: { type: string, minLength: 1, maxLength: 1000 }
+        expected: { type: string, maxLength: 1000 }
+
+    TestCaseInput:
+      type: object
+      required: [title, steps, expectedResult, priority]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        preconditions: { type: string, maxLength: 2000 }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Step' }
+        expectedResult: { type: string, minLength: 1, maxLength: 2000 }
+        priority: { $ref: '#/components/schemas/Priority' }
+        tags:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 50, pattern: '^[^,]+$' }
+
+    TestCasePatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        preconditions: { type: string, maxLength: 2000 }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/Step' }
+        expectedResult: { type: string, minLength: 1, maxLength: 2000 }
+        priority: { $ref: '#/components/schemas/Priority' }
+        tags:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 50, pattern: '^[^,]+$' }
+
+    TestCase:
+      type: object
+      required: [id, key, title, preconditions, steps, expectedResult, priority, tags, duplicateTitle, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: 'Short readable id per project, e.g. TC-12', examples: [TC-12] }
+        title: { type: string }
+        preconditions: { type: string }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/Step' }
+        expectedResult: { type: string }
+        priority: { $ref: '#/components/schemas/Priority' }
+        tags:
+          type: array
+          items: { type: string }
+        duplicateTitle: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    ResultCounts:
+      type: object
+      required: [untested, pass, fail, blocked, skipped]
+      properties:
+        untested: { type: integer, minimum: 0 }
+        pass: { type: integer, minimum: 0 }
+        fail: { type: integer, minimum: 0 }
+        blocked: { type: integer, minimum: 0 }
+        skipped: { type: integer, minimum: 0 }
+
+    RunSummary:
+      type: object
+      required: [id, name, type, status, counts, passRate, createdBy, createdAt, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/RunType' }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        counts: { $ref: '#/components/schemas/ResultCounts' }
+        passRate:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: pass / (total - skipped - untested); null when that divisor is 0
+        createdBy: { type: string, description: Display name }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: [string, 'null'], format: date-time }
+
+    RunCase:
+      type: object
+      required: [id, caseId, title, preconditions, steps, expectedResult, priority, result, note, version, updatedBy, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        caseId: { type: [string, 'null'], format: uuid, description: Null if the source case was deleted for good }
+        title: { type: string }
+        preconditions: { type: string }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/Step' }
+        expectedResult: { type: string }
+        priority: { $ref: '#/components/schemas/Priority' }
+        result: { $ref: '#/components/schemas/Result' }
+        note: { type: string }
+        version: { type: integer, minimum: 0 }
+        updatedBy: { type: [string, 'null'], description: Display name }
+        updatedAt: { type: string, format: date-time }
+        bugIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    RunDetail:
+      allOf:
+        - $ref: '#/components/schemas/RunSummary'
+        - type: object
+          required: [cases]
+          properties:
+            cases:
+              type: array
+              items: { $ref: '#/components/schemas/RunCase' }
+
+    BugInput:
+      type: object
+      required: [title, stepsToReproduce, expected, actual, severity]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        stepsToReproduce: { type: string, minLength: 1, maxLength: 5000 }
+        expected: { type: string, minLength: 1, maxLength: 2000 }
+        actual: { type: string, minLength: 1, maxLength: 2000 }
+        severity: { $ref: '#/components/schemas/Severity' }
+        runCaseId: { type: string, format: uuid }
+
+    BugPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        stepsToReproduce: { type: string, minLength: 1, maxLength: 5000 }
+        expected: { type: string, minLength: 1, maxLength: 2000 }
+        actual: { type: string, minLength: 1, maxLength: 2000 }
+        severity: { $ref: '#/components/schemas/Severity' }
+
+    Bug:
+      type: object
+      required: [id, key, title, stepsToReproduce, expected, actual, severity, status, runCaseId, caseTitle, createdBy, createdAt, updatedAt, allowedTransitions]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, examples: [BUG-7] }
+        title: { type: string }
+        stepsToReproduce: { type: string }
+        expected: { type: string }
+        actual: { type: string }
+        severity: { $ref: '#/components/schemas/Severity' }
+        status: { $ref: '#/components/schemas/BugStatus' }
+        runCaseId: { type: [string, 'null'], format: uuid }
+        caseTitle: { type: [string, 'null'] }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        allowedTransitions:
+          type: array
+          items: { $ref: '#/components/schemas/BugStatus' }
+
+    Dashboard:
+      type: object
+      required: [recentRuns, openBugsBySeverity, activity]
+      properties:
+        recentRuns:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/RunSummary' }
+        openBugsBySeverity:
+          type: object
+          required: [minor, major, critical, blocker]
+          properties:
+            minor: { type: integer, minimum: 0 }
+            major: { type: integer, minimum: 0 }
+            critical: { type: integer, minimum: 0 }
+            blocker: { type: integer, minimum: 0 }
+        activity:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [kind, label, actor, at]
+            properties:
+              kind: { type: string, enum: [case_edited, result_set, bug_moved, bug_created, run_closed] }
+              label: { type: string }
+              actor: { type: string }
+              at: { type: string, format: date-time }

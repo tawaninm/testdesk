@@ -1,0 +1,4 @@
+# Health has no 4xx: it takes no input and needs no session.
+contract/openapi.yaml:
+  operation-4xx-response:
+    - '#/paths/~1health/get/responses'
