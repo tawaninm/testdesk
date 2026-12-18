@@ -11,9 +11,15 @@
 ## คำสั่ง
 ```bash
 npm ci                              # ห้ามใช้ npm install แบบไม่ล็อกใน CI
-python scripts/verify.py <target>   # คำสั่งเดียวต่อ ticket: docs, contract, red, api, e2e, all, prod
+npm run gen:api                     # สร้าง shared/api.ts จาก contract/openapi.yaml (ห้ามแก้ไฟล์ที่สร้างด้วยมือ)
+npm run typecheck && npm run lint
+npm run test:unit                   # Vitest, ไม่มี DB (server/src/**/*.test.ts)
+npm run test:int                    # Vitest + Supertest กับ Postgres (server/test/*.test.ts)
+python scripts/verify.py <target>   # docs, contract, red, slice <ชื่อไฟล์เทสต์...>, api; e2e, all, prod มาใน S6-S8
 ```
-คำสั่ง dev, lint, test, e2e และ build เพิ่มที่นี่ใน ticket S4
+- เทสต์ integration อ่าน `TEST_DATABASE_URL` เท่านั้น ถ้าไม่ตั้ง จะรัน PGlite ในเครื่อง (pool 1 connection เคส concurrency จึงตรวจจริงบน CI)
+- setup ล้าง schema ก่อนรันทุกครั้ง และปฏิเสธ host ที่ไม่ใช่ localhost, 127.0.0.1, postgres ห้ามชี้ไป Neon
+- โค้ดเริ่มที่ `server/src/app.ts` (`createApp({ pool, origin })`) ทุก route ตอบ 501 `not_implemented` จนกว่า slice ของมันจะเสร็จ
 
 ## Stack และเวอร์ชัน
 | ส่วน | ใช้ | เวอร์ชัน |

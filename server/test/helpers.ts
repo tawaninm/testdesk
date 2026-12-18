@@ -1,0 +1,100 @@
+// Shared by the integration tests: one app, a cookie-carrying client, and small fixtures.
+// Each test signs up its own users (random emails), so tests never depend on each other's data.
+import { createHash, randomUUID } from "node:crypto";
+import pg from "pg";
+import request from "supertest";
+import { afterAll, inject } from "vitest";
+import { createApp } from "../src/app.ts";
+import type { components } from "../../shared/api.ts";
+
+export type S = components["schemas"];
+export const ORIGIN = "http://testdesk.test";
+export const PASSWORD = "correct horse battery";
+
+export const pool = new pg.Pool({ connectionString: inject("databaseUrl"), max: inject("poolMax") });
+export const app = createApp({ pool, origin: ORIGIN });
+afterAll(() => pool.end());
+
+type Res = request.Response;
+
+/** Returns the body when the status matches; otherwise fails with the status and error code,
+ *  so an unbuilt route reads "got 501 not_implemented" rather than an undefined-property crash. */
+export function ok<T>(res: Res, status: number): T {
+  if (res.status !== status) {
+    const why = res.body?.error?.code ?? res.text?.slice(0, 200);
+    throw new Error(`expected ${status}, got ${res.status} ${why}`);
+  }
+  return res.body as T;
+}
+
+export class Client {
+  constructor(readonly sid?: string) {}
+
+  send(method: "get" | "post" | "patch" | "delete", path: string, body?: object, headers: Record<string, string> = {}) {
+    let req = request(app)[method](`/api${path}`).set("Origin", ORIGIN);
+    if (this.sid) req = req.set("Cookie", `sid=${this.sid}`);
+    for (const [k, v] of Object.entries(headers)) req = req.set(k, v);
+    return body === undefined ? req : req.send(body);
+  }
+  get(path: string) { return this.send("get", path); }
+  post(path: string, body?: object, headers?: Record<string, string>) { return this.send("post", path, body ?? {}, headers); }
+  patch(path: string, body: object) { return this.send("patch", path, body); }
+  delete(path: string) { return this.send("delete", path); }
+}
+
+export const anon = new Client();
+export const uniqueEmail = () => `u-${randomUUID()}@example.test`;
+export const sha256 = (s: string) => createHash("sha256").update(s).digest();
+
+export function sidFrom(res: Res): string {
+  const cookies = [res.headers["set-cookie"] ?? []].flat() as string[];
+  const sid = cookies.find((c) => c.startsWith("sid="));
+  if (!sid) throw new Error(`no sid cookie (status ${res.status} ${res.body?.error?.code ?? ""})`);
+  return sid.slice(4).split(";")[0]!;
+}
+
+export async function signup(displayName = "Tester") {
+  const email = uniqueEmail();
+  const res = await anon.post("/auth/signup", { email, password: PASSWORD, displayName });
+  const user = ok<S["User"]>(res, 201);
+  return { client: new Client(sidFrom(res)), user, email, setCookie: [res.headers["set-cookie"] ?? []].flat() as string[] };
+}
+
+export async function newProject(c: Client, name = "Checkout") {
+  return ok<S["Project"]>(await c.post("/projects", { name }), 201);
+}
+
+export function caseInput(over: Partial<S["TestCaseInput"]> = {}): S["TestCaseInput"] {
+  return {
+    title: "Pay with a saved card",
+    steps: [{ action: "Open the cart and press Pay", expected: "The card form opens" }],
+    expectedResult: "Order is paid and the receipt shows",
+    priority: "high",
+    tags: ["checkout"],
+    ...over,
+  };
+}
+
+export async function newCase(c: Client, projectId: string, over: Partial<S["TestCaseInput"]> = {}) {
+  return ok<S["TestCase"]>(await c.post(`/projects/${projectId}/cases`, caseInput(over)), 201);
+}
+
+export async function newRun(c: Client, projectId: string, caseIds: string[], name = "Release 1.2 regression") {
+  return ok<S["RunDetail"]>(await c.post(`/projects/${projectId}/runs`, { name, type: "regression", caseIds }), 201);
+}
+
+export async function setResult(c: Client, projectId: string, run: S["RunDetail"], i: number, result: S["Result"]) {
+  const rc = run.cases[i]!;
+  return ok<S["RunCase"]>(await c.patch(`/projects/${projectId}/runs/${run.id}/cases/${rc.id}`, { result, version: rc.version }), 200);
+}
+
+export function bugInput(over: Partial<S["BugInput"]> = {}): S["BugInput"] {
+  return {
+    title: "Pay button does nothing on the second try",
+    stepsToReproduce: "1. Pay once and cancel\n2. Press Pay again",
+    expected: "The card form opens",
+    actual: "Nothing happens",
+    severity: "major",
+    ...over,
+  };
+}

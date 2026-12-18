@@ -3,7 +3,12 @@
     python scripts/verify.py docs       page spec and tokens exist and agree (S2)
     python scripts/verify.py contract   OpenAPI lints, covers every API call in docs/pages.md,
                                         migration and test plan exist (S3)
-    python scripts/verify.py red|api|e2e|all|prod   added in ticket S4
+    python scripts/verify.py red        typecheck, lint and type generation pass; every unit and
+                                        integration test file fails, and only with "not implemented" (S4)
+    python scripts/verify.py slice auth bugStatus ...
+                                        the same checks, and every test in the named files passes (one code ticket)
+    python scripts/verify.py api        the same checks, and every test passes (S5)
+    python scripts/verify.py e2e|all|prod   added in tickets S6-S8
 
 Based on the web-build-workflow template (pilot-shortlink). Uses npm, not pnpm.
 """
@@ -91,8 +96,79 @@ def contract() -> None:
     print(f"contract: {len(have)} operations, every page call covered, 8 tables, AC1-AC10 and OWASP cases present")
 
 
+NPM = ["npm.cmd" if sys.platform == "win32" else "npm"]
+NOT_BUILT = ("not_implemented", "not implemented")
+
+
+def static_checks() -> None:
+    run("install from lockfile", [*NPM, "ci", "--no-audit", "--no-fund"])
+    run("types from contract", [*NPM, "run", "gen:api"])
+    if subprocess.run(["git", "diff", "--quiet", "--", "shared/api.ts"], cwd=ROOT).returncode != 0:
+        fail("shared/api.ts is out of date with contract/openapi.yaml; commit the output of npm run gen:api")
+    run("typecheck", [*NPM, "run", "typecheck"])
+    run("lint", [*NPM, "run", "lint"])
+
+
+def vitest_report(files: list[str] | None = None) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "vitest.json"
+        print(f"\n== vitest run {' '.join(files or ['(unit + int)'])}", flush=True)
+        subprocess.run([shutil.which("npx") or "npx", "vitest", "run", *(files or []), "--reporter=json", f"--outputFile={out}"], cwd=ROOT)
+        if not out.is_file():
+            fail("vitest wrote no report (it crashed before running tests)")
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def red() -> None:
+    static_checks()
+    report = vitest_report()
+    files = report["testResults"]
+    if len(files) < 7:
+        fail(f"expected at least 7 test files (AC1-AC7), found {len(files)}")
+    for f in files:
+        name = Path(f["name"]).name
+        if f.get("message"):
+            fail(f"{name} did not run its tests (setup error): {f['message'][:300]}")
+        failed = [t for t in f["assertionResults"] if t["status"] == "failed"]
+        if not failed:
+            fail(f"{name}: no test fails, so it does not prove anything yet")
+        for t in failed:
+            msg = " ".join(t["failureMessages"])
+            if not any(k in msg for k in NOT_BUILT):
+                fail(f"{name} > {t['title']} fails for another reason: {msg[:300]}")
+    total = sum(len(f["assertionResults"]) for f in files)
+    print(f"red: {len(files)} files, {report['numFailedTests']} of {total} tests fail, all with 'not implemented'")
+
+
+def slice_() -> None:
+    names = sys.argv[2:]
+    if not names:
+        fail("name the test files, e.g. verify.py slice auth ratelimit")
+    files = [str(p.relative_to(ROOT)).replace("\\", "/") for n in names for p in ROOT.glob(f"server/**/{n}.test.ts")]
+    if len(files) != len(names):
+        fail(f"some of {names} have no server/**/<name>.test.ts")
+    green(files)
+
+
+def api() -> None:
+    green(None)
+
+
+def green(files: list[str] | None) -> None:
+    static_checks()
+    report = vitest_report(files)
+    for f in report["testResults"]:
+        if f.get("message"):
+            fail(f"{Path(f['name']).name}: {f['message'][:300]}")
+    if report["numFailedTests"] or not report["numPassedTests"]:
+        bad = [f"{Path(f['name']).name} > {t['title']}" for f in report["testResults"]
+               for t in f["assertionResults"] if t["status"] == "failed"]
+        fail(f"{len(bad)} tests fail: " + "; ".join(bad[:15]))
+    print(f"api: {report['numPassedTests']} tests pass")
+
+
 if __name__ == "__main__":
-    targets = {"docs": docs, "contract": contract}
+    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
     targets[sys.argv[1]]()
