@@ -27,6 +27,17 @@ export function ok<T>(res: Res, status: number): T {
   return res.body as T;
 }
 
+/** Every error has the contract's shape `{ error: { code, message, fields? } }` and never leaks internals. */
+export function expectError(res: Res, status: number, code?: string): S["Error"]["error"] {
+  if (res.status !== status) throw new Error(`expected ${status}, got ${res.status} ${res.body?.error?.code ?? res.text?.slice(0, 200)}`);
+  if (!/application\/json/.test(res.headers["content-type"] ?? "")) throw new Error(`error ${status} is not JSON: ${res.text?.slice(0, 200)}`);
+  const err = (res.body as S["Error"])?.error;
+  if (typeof err?.code !== "string" || typeof err?.message !== "string") throw new Error(`bad error shape: ${res.text?.slice(0, 200)}`);
+  if (code !== undefined && err.code !== code) throw new Error(`expected code ${code}, got ${err.code}`);
+  if (/\bat .+:\d+:\d+|node_modules|ECONNREFUSED|SyntaxError/.test(res.text)) throw new Error(`error leaks internals: ${res.text.slice(0, 200)}`);
+  return err;
+}
+
 export class Client {
   constructor(readonly sid?: string) {}
 
