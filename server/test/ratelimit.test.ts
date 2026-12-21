@@ -71,6 +71,28 @@ describe("login rate limit per email", () => {
   });
 });
 
+describe("login rate limit under parallel requests", () => {
+  // A burst must not get more guesses than the limit: the count and the record of an attempt
+  // have to be one atomic step, not count -> slow password check -> insert (C2b).
+  it("15 wrong logins at once for one email get at most 5 answers of 401; the rest 429", async () => {
+    const { email } = await signup();
+    const results = await Promise.all(
+      Array.from({ length: 15 }, () => login(email, "not the password", "198.51.100.9")),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.every((s) => s === 401 || s === 429), `statuses: ${statuses.join(",")}`).toBe(true);
+    expect(statuses.filter((s) => s === 401).length, `statuses: ${statuses.join(",")}`).toBeLessThanOrEqual(5);
+  });
+
+  it("21 wrong logins at once from one IP get at most 20 answers of 401", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 21 }, () => login(uniqueEmail(), "not the password", "203.0.113.4")),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401).length, `statuses: ${statuses.join(",")}`).toBeLessThanOrEqual(20);
+  });
+});
+
 describe("login rate limit per IP", () => {
   it("the 21st failed login from one IP in 15 minutes gets 429, even for a new email", async () => {
     for (let i = 0; i < 20; i++) ok(await login(uniqueEmail(), "not the password", "203.0.113.1"), 401);
