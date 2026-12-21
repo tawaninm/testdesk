@@ -10,8 +10,18 @@ import {
   type RunCaseRow,
   type RunRow,
 } from "../repositories/runRepository.ts";
+import { buildCsvBuffer } from "./csv.ts";
 import { passRate, type ResultCounts } from "./passRate.ts";
 import { isValidUuid } from "./projectService.ts";
+
+const RUN_EXPORT_COLUMNS = [
+  "case_title",
+  "priority",
+  "result",
+  "note",
+  "updated_by",
+  "updated_at",
+] as const;
 
 export type RunSummary = components["schemas"]["RunSummary"];
 export type RunCase = components["schemas"]["RunCase"];
@@ -205,4 +215,26 @@ export async function closeRun(
   }
 
   return formatRunDetail(detail.run, detail.cases);
+}
+
+export async function exportRunCsv(
+  pool: Pool,
+  projectId: string,
+  runId: string,
+): Promise<{ filename: string; body: Buffer }> {
+  const run = await getRun(pool, projectId, runId);
+
+  const csvRows = run.cases.map((rc) => [
+    rc.title,
+    rc.priority,
+    rc.result,
+    rc.note,
+    rc.updatedBy ?? "",
+    rc.updatedAt,
+  ]);
+
+  return {
+    filename: `testdesk-run-${run.id}.csv`,
+    body: buildCsvBuffer(RUN_EXPORT_COLUMNS, csvRows),
+  };
 }

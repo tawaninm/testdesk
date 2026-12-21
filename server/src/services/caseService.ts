@@ -4,11 +4,14 @@ import { NotFoundError } from "../errors.ts";
 import {
   createCaseRow,
   findCaseById,
+  listAllProjectCases,
   listProjectCases,
   softDeleteCaseById,
   updateCaseById,
+  type ListCasesFilter,
   type TestCaseRow,
 } from "../repositories/caseRepository.ts";
+import { buildCsvBuffer } from "./csv.ts";
 import { isValidUuid } from "./projectService.ts";
 
 export type TestCase = components["schemas"]["TestCase"];
@@ -17,11 +20,32 @@ export type TestCasePatch = components["schemas"]["TestCasePatch"];
 export type ListCasesResponse =
   operations["listCases"]["responses"]["200"]["content"]["application/json"];
 
-export interface ListCasesQuery {
+export interface ExportCasesQuery {
   q?: string;
   tag?: string;
+}
+
+export interface ListCasesQuery extends ExportCasesQuery {
   page: number;
   pageSize: number;
+}
+
+const CASE_EXPORT_COLUMNS = [
+  "id",
+  "title",
+  "priority",
+  "tags",
+  "preconditions",
+  "steps",
+  "expected_result",
+  "updated_at",
+] as const;
+
+function normalizeCaseFilter(projectId: string, query: ExportCasesQuery): ListCasesFilter {
+  const qPattern =
+    query.q !== undefined && query.q.length > 0 ? `%${escapeLikePattern(query.q)}%` : undefined;
+  const tag = query.tag !== undefined && query.tag.length > 0 ? query.tag : undefined;
+  return { projectId, qPattern, tag };
 }
 
 function toIsoString(value: Date | string): string {
@@ -78,15 +102,11 @@ export async function listCases(
   projectId: string,
   query: ListCasesQuery,
 ): Promise<ListCasesResponse> {
-  const qPattern =
-    query.q !== undefined && query.q.length > 0 ? `%${escapeLikePattern(query.q)}%` : undefined;
-  const tag = query.tag !== undefined && query.tag.length > 0 ? query.tag : undefined;
+  const filter = normalizeCaseFilter(projectId, query);
   const offset = (query.page - 1) * query.pageSize;
 
   const { rows, total } = await listProjectCases(pool, {
-    projectId,
-    qPattern,
-    tag,
+    ...filter,
     limit: query.pageSize,
     offset,
   });
@@ -96,6 +116,30 @@ export async function listCases(
     total,
     page: query.page,
     pageSize: query.pageSize,
+  };
+}
+
+export async function exportCasesCsv(
+  pool: Pool,
+  projectId: string,
+  query: ExportCasesQuery,
+): Promise<{ filename: string; body: Buffer }> {
+  const rows = await listAllProjectCases(pool, normalizeCaseFilter(projectId, query));
+
+  const csvRows = rows.map((row) => [
+    `TC-${row.caseNo}`,
+    row.title,
+    row.priority,
+    row.tags.join(", "),
+    row.preconditions,
+    row.steps.map((step, index) => `${index + 1}. ${step.action} -> ${step.expected}`).join("\n"),
+    row.expectedResult,
+    toIsoString(row.updatedAt),
+  ]);
+
+  return {
+    filename: `testdesk-cases-${projectId}.csv`,
+    body: buildCsvBuffer(CASE_EXPORT_COLUMNS, csvRows),
   };
 }
 

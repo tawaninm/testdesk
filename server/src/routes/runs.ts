@@ -2,9 +2,11 @@ import { Router } from "express";
 import type { Pool } from "pg";
 import { NotFoundError, UnauthenticatedError } from "../errors.ts";
 import { validateBody, validateQuery } from "../middleware/validateBody.ts";
+import { buildCsvContentDisposition, CSV_CONTENT_TYPE } from "../services/csv.ts";
 import {
   closeRun,
   createRun,
+  exportRunCsv,
   getRun,
   listRuns,
   setRunCaseResult,
@@ -61,6 +63,18 @@ export function createRunsRouter(pool: Pool): Router {
     const runId = typeof rawRunId === "string" ? rawRunId : "";
     const run = await getRun(pool, req.project.projectId, runId);
     res.status(200).json(run);
+  });
+
+  router.get("/runs/:runId/export", async (req, res) => {
+    if (!req.project) {
+      throw new NotFoundError();
+    }
+    const rawRunId = req.params.runId;
+    const runId = typeof rawRunId === "string" ? rawRunId : "";
+    const { filename, body } = await exportRunCsv(pool, req.project.projectId, runId);
+    res.setHeader("Content-Type", CSV_CONTENT_TYPE);
+    res.setHeader("Content-Disposition", buildCsvContentDisposition(filename));
+    res.status(200).send(body);
   });
 
   router.patch(

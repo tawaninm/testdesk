@@ -19,7 +19,7 @@ export interface TestCaseRow {
   updatedAt: Date | string;
 }
 
-type TestCaseBaseRow = Omit<TestCaseRow, "duplicateTitle">;
+export type TestCaseBaseRow = Omit<TestCaseRow, "duplicateTitle">;
 
 export interface CreateCaseRowInput {
   projectId: string;
@@ -32,10 +32,13 @@ export interface CreateCaseRowInput {
   createdBy: string;
 }
 
-export interface ListCasesRowQuery {
+export interface ListCasesFilter {
   projectId: string;
   qPattern?: string;
   tag?: string;
+}
+
+export interface ListCasesRowQuery extends ListCasesFilter {
   limit: number;
   offset: number;
 }
@@ -130,24 +133,31 @@ export async function createCaseRow(
   });
 }
 
+function buildCaseFilterWhere(filter: ListCasesFilter): {
+  whereClause: string;
+  params: unknown[];
+} {
+  const conditions = ["tc.project_id = $1", "tc.deleted_at IS NULL"];
+  const params: unknown[] = [filter.projectId];
+
+  if (filter.qPattern !== undefined) {
+    params.push(filter.qPattern);
+    conditions.push(`tc.title ILIKE $${params.length} ESCAPE '\\'`);
+  }
+
+  if (filter.tag !== undefined) {
+    params.push(filter.tag);
+    conditions.push(`$${params.length} = ANY(tc.tags)`);
+  }
+
+  return { whereClause: conditions.join(" AND "), params };
+}
+
 export async function listProjectCases(
   pool: Pool,
   query: ListCasesRowQuery,
 ): Promise<{ rows: TestCaseRow[]; total: number }> {
-  const conditions = ["tc.project_id = $1", "tc.deleted_at IS NULL"];
-  const params: unknown[] = [query.projectId];
-
-  if (query.qPattern !== undefined) {
-    params.push(query.qPattern);
-    conditions.push(`tc.title ILIKE $${params.length} ESCAPE '\\'`);
-  }
-
-  if (query.tag !== undefined) {
-    params.push(query.tag);
-    conditions.push(`$${params.length} = ANY(tc.tags)`);
-  }
-
-  const whereClause = conditions.join(" AND ");
+  const { whereClause, params } = buildCaseFilterWhere(query);
 
   const countResult = await pool.query<{ total: number }>(
     `SELECT count(*)::int AS total
@@ -193,6 +203,33 @@ export async function listProjectCases(
   );
 
   return { rows: listResult.rows, total };
+}
+
+export async function listAllProjectCases(
+  pool: Pool,
+  filter: ListCasesFilter,
+): Promise<TestCaseBaseRow[]> {
+  const { whereClause, params } = buildCaseFilterWhere(filter);
+
+  const result = await pool.query<TestCaseBaseRow>(
+    `SELECT
+       tc.id,
+       tc.case_no AS "caseNo",
+       tc.title,
+       tc.preconditions,
+       tc.steps,
+       tc.expected_result AS "expectedResult",
+       tc.priority,
+       tc.tags,
+       tc.created_at AS "createdAt",
+       tc.updated_at AS "updatedAt"
+     FROM test_cases tc
+     WHERE ${whereClause}
+     ORDER BY tc.created_at DESC, tc.case_no DESC, tc.id DESC`,
+    params,
+  );
+
+  return result.rows;
 }
 
 export async function findCaseById(

@@ -5,13 +5,16 @@ import { validateBody, validateQuery } from "../middleware/validateBody.ts";
 import {
   createCase,
   deleteCase,
+  exportCasesCsv,
   getCase,
   listCases,
   updateCase,
+  type ExportCasesQuery,
   type ListCasesQuery,
   type TestCaseInput,
   type TestCasePatch,
 } from "../services/caseService.ts";
+import { buildCsvContentDisposition, CSV_CONTENT_TYPE } from "../services/csv.ts";
 
 /**
  * Test case routes mounted under `/api/projects/:projectId` after `requireSession`
@@ -50,6 +53,22 @@ export function createCasesRouter(pool: Pool): Router {
         req.body as TestCaseInput,
       );
       res.status(201).json(created);
+    },
+  );
+
+  // Keep `/cases/export` registered before `/cases/:caseId` so "export" is never captured as `:caseId`.
+  router.get(
+    "/cases/export",
+    validateQuery("get", "/projects/{projectId}/cases/export"),
+    async (req, res) => {
+      if (!req.project) {
+        throw new NotFoundError();
+      }
+      const query = req.validatedQuery as unknown as ExportCasesQuery;
+      const { filename, body } = await exportCasesCsv(pool, req.project.projectId, query);
+      res.setHeader("Content-Type", CSV_CONTENT_TYPE);
+      res.setHeader("Content-Disposition", buildCsvContentDisposition(filename));
+      res.status(200).send(body);
     },
   );
 

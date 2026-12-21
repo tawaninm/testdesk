@@ -42,13 +42,11 @@ export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   // Project detail & members (C3)
   projectScopedRouter.use(createProjectScopedRouter(pool));
 
-  // Test cases (C4) and cases export (C7: keep /cases/export before /cases/:caseId)
-  projectScopedRouter.get("/cases/export", notImplemented);
+  // Test cases (C4) and cases export (C7)
   projectScopedRouter.use(createCasesRouter(pool));
 
   // Test runs (C5) and run export (C7)
   projectScopedRouter.use(createRunsRouter(pool));
-  projectScopedRouter.get("/runs/:runId/export", notImplemented);
 
   // Bugs (C6)
   projectScopedRouter.use(createBugsRouter(pool));
