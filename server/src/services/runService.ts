@@ -1,13 +1,17 @@
 import type { Pool } from "pg";
 import type { components, operations } from "../../../shared/api.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import { insertActivity } from "../repositories/activityRepository.ts";
+import { withTransaction } from "../repositories/projectRepository.ts";
 import {
   closeRunById,
   createRunWithCases,
   findRunDetail,
   listProjectRuns,
+  listRecentProjectRuns,
   updateRunCaseResult,
   type RunCaseRow,
+  type RunResultCountRow,
   type RunRow,
 } from "../repositories/runRepository.ts";
 import { buildCsvBuffer } from "./csv.ts";
@@ -117,6 +121,23 @@ export async function createRun(
   return formatRunDetail(created.run, created.cases);
 }
 
+function mapRunSummaries(
+  runs: readonly RunRow[],
+  counts: readonly RunResultCountRow[],
+): RunSummary[] {
+  const countsByRun = new Map<string, ResultCounts>();
+  for (const row of counts) {
+    let entry = countsByRun.get(row.runId);
+    if (!entry) {
+      entry = emptyCounts();
+      countsByRun.set(row.runId, entry);
+    }
+    entry[row.result] = Number(row.count);
+  }
+
+  return runs.map((run) => formatRunSummary(run, countsByRun.get(run.id) ?? emptyCounts()));
+}
+
 export async function listRuns(
   pool: Pool,
   projectId: string,
@@ -129,22 +150,21 @@ export async function listRuns(
     offset,
   });
 
-  const countsByRun = new Map<string, ResultCounts>();
-  for (const row of counts) {
-    let entry = countsByRun.get(row.runId);
-    if (!entry) {
-      entry = emptyCounts();
-      countsByRun.set(row.runId, entry);
-    }
-    entry[row.result] = Number(row.count);
-  }
-
   return {
-    items: runs.map((run) => formatRunSummary(run, countsByRun.get(run.id) ?? emptyCounts())),
+    items: mapRunSummaries(runs, counts),
     total,
     page: query.page,
     pageSize: query.pageSize,
   };
+}
+
+export async function listRecentRuns(
+  pool: Pool,
+  projectId: string,
+  limit: number,
+): Promise<RunSummary[]> {
+  const { runs, counts } = await listRecentProjectRuns(pool, projectId, limit);
+  return mapRunSummaries(runs, counts);
 }
 
 export async function getRun(
@@ -176,45 +196,67 @@ export async function setRunCaseResult(
     throw new NotFoundError();
   }
 
-  const outcome = await updateRunCaseResult(pool, {
-    projectId,
-    runId,
-    runCaseId,
-    result: input.result,
-    note: input.note,
-    version: input.version,
-    updatedBy: userId,
-  });
+  return withTransaction(pool, async (client) => {
+    const outcome = await updateRunCaseResult(client, {
+      projectId,
+      runId,
+      runCaseId,
+      result: input.result,
+      note: input.note,
+      version: input.version,
+      updatedBy: userId,
+    });
 
-  switch (outcome.kind) {
-    case "updated":
-      return formatRunCase(outcome.runCase);
-    case "not_found":
-      throw new NotFoundError();
-    case "run_closed":
-      throw new ConflictError("run_closed", "Run is closed");
-    case "version_conflict":
-      throw new ConflictError("version_conflict", "Run case was modified by another request", {
-        current: formatRunCase(outcome.current),
-      });
-  }
+    switch (outcome.kind) {
+      case "updated": {
+        const caseRef = outcome.caseNo !== null ? `TC-${outcome.caseNo}` : outcome.runCase.title;
+        await insertActivity(client, {
+          projectId,
+          kind: "result_set",
+          label: `${caseRef} ${outcome.runCase.result} in ${outcome.runName}`,
+          actorId: userId,
+        });
+        return formatRunCase(outcome.runCase);
+      }
+      case "not_found":
+        throw new NotFoundError();
+      case "run_closed":
+        throw new ConflictError("run_closed", "Run is closed");
+      case "version_conflict":
+        throw new ConflictError("version_conflict", "Run case was modified by another request", {
+          current: formatRunCase(outcome.current),
+        });
+    }
+  });
 }
 
 export async function closeRun(
   pool: Pool,
   projectId: string,
   runId: string,
+  userId: string,
 ): Promise<RunDetail> {
   if (!isValidUuid(runId)) {
     throw new NotFoundError();
   }
 
-  const detail = await closeRunById(pool, projectId, runId);
-  if (!detail) {
-    throw new NotFoundError();
-  }
+  return withTransaction(pool, async (client) => {
+    const detail = await closeRunById(client, projectId, runId);
+    if (!detail) {
+      throw new NotFoundError();
+    }
 
-  return formatRunDetail(detail.run, detail.cases);
+    if (detail.closedNow) {
+      await insertActivity(client, {
+        projectId,
+        kind: "run_closed",
+        label: `Closed ${detail.run.name}`,
+        actorId: userId,
+      });
+    }
+
+    return formatRunDetail(detail.run, detail.cases);
+  });
 }
 
 export async function exportRunCsv(

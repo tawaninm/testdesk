@@ -1,12 +1,12 @@
-import { Router, type RequestHandler } from "express";
+import { Router } from "express";
 import type { Pool } from "pg";
 import type { LogFn } from "../app.ts";
-import { NotImplementedError } from "../errors.ts";
 import { createRequireProjectMember } from "../middleware/projectMember.ts";
 import { createRequireSession } from "../middleware/session.ts";
 import { createAuthRouter } from "./auth.ts";
 import { createBugsRouter } from "./bugs.ts";
 import { createCasesRouter } from "./cases.ts";
+import { createDashboardRouter } from "./dashboard.ts";
 import { createHealthRouter } from "./health.ts";
 import { createProjectScopedRouter, createProjectsRouter } from "./projects.ts";
 import { createRunsRouter } from "./runs.ts";
@@ -15,10 +15,6 @@ export interface ApiRouterDeps {
   pool: Pool;
   log: LogFn;
 }
-
-const notImplemented: RequestHandler = (_req, _res, next) => {
-  next(new NotImplementedError());
-};
 
 /**
  * Registers every documented route in contract/openapi.yaml under /api.
@@ -52,7 +48,7 @@ export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   projectScopedRouter.use(createBugsRouter(pool));
 
   // Dashboard (C8)
-  projectScopedRouter.get("/dashboard", notImplemented);
+  projectScopedRouter.use(createDashboardRouter(pool));
 
   router.use("/projects/:projectId", requireSession, requireProjectMember, projectScopedRouter);
 

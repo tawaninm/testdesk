@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { components } from "../../../shared/api.ts";
 import { withTransaction } from "./projectRepository.ts";
 
@@ -267,7 +267,7 @@ export async function findCaseById(
 }
 
 export async function updateCaseById(
-  pool: Pool,
+  client: PoolClient,
   input: UpdateCaseRowInput,
 ): Promise<TestCaseRow | null> {
   const sets: string[] = [];
@@ -306,7 +306,7 @@ export async function updateCaseById(
   const idParam = params.length - 1;
   const projectParam = params.length;
 
-  const result = await pool.query<TestCaseRow>(
+  const result = await client.query<TestCaseRow>(
     `WITH updated AS (
        UPDATE test_cases
        SET ${sets.join(", ")}

@@ -16,6 +16,7 @@ import {
   withTransaction,
   type Role,
 } from "../repositories/projectRepository.ts";
+import { OPEN_BUG_STATUSES } from "./bugStatus.ts";
 
 export type Project = components["schemas"]["Project"];
 export type ProjectInput = components["schemas"]["ProjectInput"];
@@ -88,7 +89,7 @@ export async function listProjects(
   pool: Pool,
   userId: string,
 ): Promise<ProjectSummary[]> {
-  const rows = await listUserProjects(pool, userId);
+  const rows = await listUserProjects(pool, userId, OPEN_BUG_STATUSES);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,

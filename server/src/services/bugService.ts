@@ -1,10 +1,13 @@
 import type { Pool } from "pg";
 import type { components, operations } from "../../../shared/api.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
+import { insertActivity } from "../repositories/activityRepository.ts";
 import {
   createBugRow,
   findBugById,
+  findBugByIdempotencyKey,
   findBugStatusById,
+  isUniqueViolation,
   listProjectBugs,
   softDeleteBugById,
   transitionBugStatusById,
@@ -13,6 +16,7 @@ import {
   type BugStatus,
   type Severity,
 } from "../repositories/bugRepository.ts";
+import { withTransaction } from "../repositories/projectRepository.ts";
 import { canTransition, nextStatuses } from "./bugStatus.ts";
 import { isValidUuid } from "./projectService.ts";
 
@@ -73,17 +77,41 @@ export async function createBug(
     throw new ValidationError({ "Idempotency-Key": "must be a valid UUID" });
   }
 
-  const result = await createBugRow(pool, {
-    projectId,
-    title: input.title,
-    stepsToReproduce: input.stepsToReproduce,
-    expected: input.expected,
-    actual: input.actual,
-    severity: input.severity,
-    runCaseId: input.runCaseId ?? null,
-    idempotencyKey,
-    createdBy: userId,
-  });
+  let result;
+  try {
+    result = await withTransaction(pool, async (client) => {
+      const outcome = await createBugRow(client, {
+        projectId,
+        title: input.title,
+        stepsToReproduce: input.stepsToReproduce,
+        expected: input.expected,
+        actual: input.actual,
+        severity: input.severity,
+        runCaseId: input.runCaseId ?? null,
+        idempotencyKey,
+        createdBy: userId,
+      });
+
+      if (outcome.kind === "created") {
+        await insertActivity(client, {
+          projectId,
+          kind: "bug_created",
+          label: `BUG-${outcome.bug.bugNo} "${outcome.bug.title}"`,
+          actorId: userId,
+        });
+      }
+
+      return outcome;
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      const winner = await findBugByIdempotencyKey(pool, projectId, idempotencyKey);
+      if (winner) {
+        return { bug: formatBug(winner), created: false };
+      }
+    }
+    throw err;
+  }
 
   switch (result.kind) {
     case "created":
@@ -185,36 +213,45 @@ export async function transitionBug(
   pool: Pool,
   projectId: string,
   bugId: string,
+  userId: string,
   input: TransitionBugInput,
 ): Promise<Bug> {
   if (!isValidUuid(bugId)) {
     throw new NotFoundError();
   }
 
-  const currentStatus = await findBugStatusById(pool, projectId, bugId);
-  if (!currentStatus) {
-    throw new NotFoundError();
-  }
+  return withTransaction(pool, async (client) => {
+    const currentStatus = await findBugStatusById(client, projectId, bugId);
+    if (!currentStatus) {
+      throw new NotFoundError();
+    }
 
-  if (!canTransition(currentStatus, input.to)) {
+    if (!canTransition(currentStatus, input.to)) {
+      throw new ConflictError(
+        "invalid_transition",
+        `Cannot transition bug from ${currentStatus} to ${input.to}`,
+      );
+    }
+
+    const updated = await transitionBugStatusById(client, projectId, bugId, currentStatus, input.to);
+    if (updated) {
+      await insertActivity(client, {
+        projectId,
+        kind: "bug_moved",
+        label: `BUG-${updated.bugNo} -> ${updated.status}`,
+        actorId: userId,
+      });
+      return formatBug(updated);
+    }
+
+    const rereadStatus = await findBugStatusById(client, projectId, bugId);
+    if (!rereadStatus) {
+      throw new NotFoundError();
+    }
+
     throw new ConflictError(
       "invalid_transition",
-      `Cannot transition bug from ${currentStatus} to ${input.to}`,
+      `Cannot transition bug from ${rereadStatus} to ${input.to}`,
     );
-  }
-
-  const updated = await transitionBugStatusById(pool, projectId, bugId, currentStatus, input.to);
-  if (updated) {
-    return formatBug(updated);
-  }
-
-  const rereadStatus = await findBugStatusById(pool, projectId, bugId);
-  if (!rereadStatus) {
-    throw new NotFoundError();
-  }
-
-  throw new ConflictError(
-    "invalid_transition",
-    `Cannot transition bug from ${rereadStatus} to ${input.to}`,
-  );
+  });
 }

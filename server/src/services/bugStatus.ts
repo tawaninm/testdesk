@@ -2,6 +2,9 @@ import type { components } from "../../../shared/api.ts";
 
 export type BugStatus = components["schemas"]["BugStatus"];
 
+/** Statuses counted as "open" for project summaries and the dashboard open-bugs breakdown. */
+export const OPEN_BUG_STATUSES: readonly BugStatus[] = ["open", "in_progress", "reopened"];
+
 const TRANSITIONS: Record<BugStatus, readonly BugStatus[]> = {
   open: ["in_progress"],
   in_progress: ["fixed"],

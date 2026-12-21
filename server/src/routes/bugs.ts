@@ -101,6 +101,9 @@ export function createBugsRouter(pool: Pool): Router {
     "/bugs/:bugId/transition",
     validateBody("post", "/projects/{projectId}/bugs/{bugId}/transition"),
     async (req, res) => {
+      if (!req.user) {
+        throw new UnauthenticatedError();
+      }
       if (!req.project) {
         throw new NotFoundError();
       }
@@ -110,6 +113,7 @@ export function createBugsRouter(pool: Pool): Router {
         pool,
         req.project.projectId,
         bugId,
+        req.user.id,
         req.body as TransitionBugInput,
       );
       res.status(200).json(moved);

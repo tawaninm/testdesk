@@ -104,12 +104,15 @@ export function createRunsRouter(pool: Pool): Router {
   );
 
   router.post("/runs/:runId/close", async (req, res) => {
+    if (!req.user) {
+      throw new UnauthenticatedError();
+    }
     if (!req.project) {
       throw new NotFoundError();
     }
     const rawRunId = req.params.runId;
     const runId = typeof rawRunId === "string" ? rawRunId : "";
-    const closed = await closeRun(pool, req.project.projectId, runId);
+    const closed = await closeRun(pool, req.project.projectId, runId, req.user.id);
     res.status(200).json(closed);
   });
 

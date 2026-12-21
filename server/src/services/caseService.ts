@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { components, operations } from "../../../shared/api.ts";
 import { NotFoundError } from "../errors.ts";
+import { insertActivity } from "../repositories/activityRepository.ts";
 import {
   createCaseRow,
   findCaseById,
@@ -11,6 +12,7 @@ import {
   type ListCasesFilter,
   type TestCaseRow,
 } from "../repositories/caseRepository.ts";
+import { withTransaction } from "../repositories/projectRepository.ts";
 import { buildCsvBuffer } from "./csv.ts";
 import { isValidUuid } from "./projectService.ts";
 
@@ -171,22 +173,31 @@ export async function updateCase(
     throw new NotFoundError();
   }
 
-  const row = await updateCaseById(pool, {
-    projectId,
-    caseId,
-    updatedBy: userId,
-    title: patch.title,
-    preconditions: patch.preconditions,
-    steps: patch.steps,
-    expectedResult: patch.expectedResult,
-    priority: patch.priority,
-    tags: patch.tags,
-  });
-  if (!row) {
-    throw new NotFoundError();
-  }
+  return withTransaction(pool, async (client) => {
+    const row = await updateCaseById(client, {
+      projectId,
+      caseId,
+      updatedBy: userId,
+      title: patch.title,
+      preconditions: patch.preconditions,
+      steps: patch.steps,
+      expectedResult: patch.expectedResult,
+      priority: patch.priority,
+      tags: patch.tags,
+    });
+    if (!row) {
+      throw new NotFoundError();
+    }
 
-  return formatCase(row);
+    await insertActivity(client, {
+      projectId,
+      kind: "case_edited",
+      label: `TC-${row.caseNo} "${row.title}"`,
+      actorId: userId,
+    });
+
+    return formatCase(row);
+  });
 }
 
 export async function deleteCase(

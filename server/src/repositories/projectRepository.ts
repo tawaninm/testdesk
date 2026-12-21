@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import type { components } from "../../../shared/api.ts";
 
 export type Role = components["schemas"]["Role"];
+export type BugStatus = components["schemas"]["BugStatus"];
 
 export interface ProjectRow {
   id: string;
@@ -117,6 +118,7 @@ export async function createProjectWithOwner(
 export async function listUserProjects(
   pool: Pool,
   userId: string,
+  openStatuses: readonly BugStatus[],
 ): Promise<ProjectSummaryRow[]> {
   const result = await pool.query<ProjectSummaryRow>(
     `SELECT
@@ -130,7 +132,7 @@ export async function listUserProjects(
          FROM bugs b
          WHERE b.project_id = p.id
            AND b.deleted_at IS NULL
-           AND b.status IN ('open', 'in_progress', 'reopened')
+           AND b.status = ANY($2::text[])
        ) AS "openBugs",
        (
          SELECT max(r.created_at)
@@ -142,7 +144,7 @@ export async function listUserProjects(
      WHERE m.user_id = $1
        AND p.deleted_at IS NULL
      ORDER BY p.created_at DESC`,
-    [userId],
+    [userId, openStatuses],
   );
   return result.rows;
 }
