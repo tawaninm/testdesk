@@ -2,7 +2,7 @@
 // gives one bug; a run case that did not fail gives 409. Also the status flow through /transition.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { bugInput, newCase, newProject, newRun, ok, setResult, signup, type S } from "./helpers.ts";
+import { bugInput, expectError, newCase, newProject, newRun, ok, setResult, signup, type S } from "./helpers.ts";
 
 type Page = { items: S["Bug"][]; total: number };
 
@@ -14,7 +14,7 @@ async function failedCase() {
   const run = await newRun(client, p.id, [tc.id, other.id]);
   const failed = await setResult(client, p.id, run, 0, "fail");
   const passed = await setResult(client, p.id, run, 1, "pass");
-  const create = (body: S["BugInput"], key = randomUUID()) => client.post(`/projects/${p.id}/bugs`, body, { "Idempotency-Key": key });
+  const create = (body: S["BugInput"], key: string = randomUUID()) => client.post(`/projects/${p.id}/bugs`, body, { "Idempotency-Key": key });
   return { client, p, tc, run, failed, passed, create };
 }
 
@@ -84,5 +84,183 @@ describe("bugs", () => {
     const { client, p, create } = await failedCase();
     const bug = ok<S["Bug"]>(await create(bugInput()), 201);
     ok(await client.patch(`/projects/${p.id}/bugs/${bug.id}`, { status: "closed" }), 400);
+  });
+});
+
+// Added for C6: BUG-n keys under parallel creates, Idempotency-Key rules, runCaseId must be a run case
+// of this project, filing from a closed run, concurrency case 3 (two transitions at once from fixed),
+// scoping (A01), edit and soft delete, list filters, and bugIds on run cases.
+describe("keys and idempotency", () => {
+  it("10 bugs created at once get BUG-1 to BUG-10 with no repeats or gaps", async () => {
+    const { create } = await failedCase();
+    const made = await Promise.all(Array.from({ length: 10 }, (_, i) => create(bugInput({ title: `Bug ${i}` }))));
+    const keys = made.map((r) => ok<S["Bug"]>(r, 201)["key"]).sort();
+    expect(keys).toEqual(Array.from({ length: 10 }, (_, i) => `BUG-${i + 1}`).sort());
+  });
+
+  it("each project counts its own keys from BUG-1", async () => {
+    const { client, create } = await failedCase();
+    await create(bugInput());
+    const other = await newProject(client, "Other");
+    const bug = ok<S["Bug"]>(await client.post(`/projects/${other.id}/bugs`, bugInput(), { "Idempotency-Key": randomUUID() }), 201);
+    expect(bug).toMatchObject({ key: "BUG-1" });
+  });
+
+  it("an Idempotency-Key that is not a uuid is 400", async () => {
+    const { create } = await failedCase();
+    expectError(await create(bugInput(), "not-a-uuid"), 400, "validation_failed");
+  });
+
+  it("the same Idempotency-Key in another project makes a separate bug there", async () => {
+    const { client, create } = await failedCase();
+    const idem = randomUUID();
+    const first = ok<S["Bug"]>(await create(bugInput(), idem), 201);
+    const other = await newProject(client, "Other");
+    const second = ok<S["Bug"]>(await client.post(`/projects/${other.id}/bugs`, bugInput(), { "Idempotency-Key": idem }), 201);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it("a replay does not use up a number: the next bug is BUG-2", async () => {
+    const { create } = await failedCase();
+    const idem = randomUUID();
+    ok(await create(bugInput(), idem), 201);
+    ok(await create(bugInput(), idem), 200);
+    expect(ok<S["Bug"]>(await create(bugInput()), 201)).toMatchObject({ key: "BUG-2" });
+  });
+});
+
+describe("runCaseId", () => {
+  it("a run case of another project is 400 with fields.runCaseId, and no bug is made", async () => {
+    const mine = await failedCase();
+    const theirs = await failedCase();
+    const err = expectError(await mine.create(bugInput({ runCaseId: theirs.failed.id })), 400, "validation_failed");
+    expect(err.fields).toHaveProperty("runCaseId");
+    expect(ok<Page>(await mine.client.get(`/projects/${mine.p.id}/bugs`), 200).total).toBe(0);
+  });
+
+  it("an id that is no run case is 400", async () => {
+    const { create } = await failedCase();
+    expectError(await create(bugInput({ runCaseId: randomUUID() })), 400, "validation_failed");
+  });
+
+  it("a failed case in a closed run can still get a bug", async () => {
+    const { client, p, run, failed, create } = await failedCase();
+    ok(await client.post(`/projects/${p.id}/runs/${run.id}/close`), 200);
+    expect(ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id })), 201).runCaseId).toBe(failed.id);
+  });
+
+  it("the 409 for a case that did not fail has code not_failed", async () => {
+    const { passed, create } = await failedCase();
+    expectError(await create(bugInput({ runCaseId: passed.id })), 409, "not_failed");
+  });
+
+  it("bugIds lists every live bug of a run case and is [] for a case with none", async () => {
+    const { client, p, run, failed, passed, create } = await failedCase();
+    const a = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id })), 201);
+    const b = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id, title: "Second symptom" })), 201);
+    const c = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id, title: "Deleted later" })), 201);
+    ok(await client.delete(`/projects/${p.id}/bugs/${c.id}`), 204);
+    const detail = ok<S["RunDetail"]>(await client.get(`/projects/${p.id}/runs/${run.id}`), 200);
+    expect([...detail.cases.find((x) => x.id === failed.id)!.bugIds!].sort()).toEqual([a.id, b.id].sort());
+    expect(detail.cases.find((x) => x.id === passed.id)!.bugIds).toEqual([]);
+  });
+});
+
+describe("transitions", () => {
+  async function bugAt(status: "in_progress" | "fixed" | "verified") {
+    const ctx = await failedCase();
+    const bug = ok<S["Bug"]>(await ctx.create(bugInput()), 201);
+    const path = `/projects/${ctx.p.id}/bugs/${bug.id}`;
+    const steps = { in_progress: ["in_progress"], fixed: ["in_progress", "fixed"], verified: ["in_progress", "fixed", "verified"] }[status];
+    for (const to of steps) ok(await ctx.client.post(`${path}/transition`, { to }), 200);
+    return { ...ctx, bug, path };
+  }
+
+  it("fixed allows verified and reopened; reopened goes back to in_progress", async () => {
+    const { client, path } = await bugAt("fixed");
+    expect([...ok<S["Bug"]>(await client.get(path), 200).allowedTransitions].sort()).toEqual(["reopened", "verified"]);
+    ok(await client.post(`${path}/transition`, { to: "reopened" }), 200);
+    expect(ok<S["Bug"]>(await client.post(`${path}/transition`, { to: "in_progress" }), 200).status).toBe("in_progress");
+  });
+
+  it("closed is final: any move is 409 invalid_transition and allowedTransitions is []", async () => {
+    const { client, path } = await bugAt("verified");
+    expect(ok<S["Bug"]>(await client.post(`${path}/transition`, { to: "closed" }), 200).allowedTransitions).toEqual([]);
+    expectError(await client.post(`${path}/transition`, { to: "reopened" }), 409, "invalid_transition");
+  });
+
+  it("moving to the status it already has is 409 invalid_transition", async () => {
+    const { client, path } = await bugAt("in_progress");
+    expectError(await client.post(`${path}/transition`, { to: "in_progress" }), 409, "invalid_transition");
+  });
+
+  it("two moves at once from fixed: one 200, one 409, and the bug ends in the winner's status", async () => {
+    const { client, path } = await bugAt("fixed");
+    const [a, b] = await Promise.all([
+      client.post(`${path}/transition`, { to: "verified" }),
+      client.post(`${path}/transition`, { to: "reopened" }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const winner = (a.status === 200 ? a : b).body as S["Bug"];
+    expect(ok<S["Bug"]>(await client.get(path), 200).status).toBe(winner.status);
+  });
+
+  it("a member (not owner) can move a bug", async () => {
+    const { client, p, bug } = await bugAt("in_progress");
+    const member = await signup("Mint");
+    ok(await client.post(`/projects/${p.id}/members`, { email: member.email }), 201);
+    expect(ok<S["Bug"]>(await member.client.post(`/projects/${p.id}/bugs/${bug.id}/transition`, { to: "fixed" }), 200).status).toBe("fixed");
+  });
+});
+
+describe("edit, delete and scoping", () => {
+  it("an edit changes only the fields sent and keeps the key and status", async () => {
+    const { client, p, create } = await failedCase();
+    const bug = ok<S["Bug"]>(await create(bugInput()), 201);
+    const edited = ok<S["Bug"]>(await client.patch(`/projects/${p.id}/bugs/${bug.id}`, { severity: "blocker" }), 200);
+    expect(edited).toEqual({ ...bug, severity: "blocker", updatedAt: edited.updatedAt });
+    expect(Date.parse(edited.updatedAt)).toBeGreaterThanOrEqual(Date.parse(bug.updatedAt));
+    expectError(await client.patch(`/projects/${p.id}/bugs/${bug.id}`, {}), 400, "validation_failed");
+  });
+
+  it("a deleted bug is 404 for get, patch, delete and transition, and gone from the list", async () => {
+    const { client, p, create } = await failedCase();
+    const bug = ok<S["Bug"]>(await create(bugInput()), 201);
+    const path = `/projects/${p.id}/bugs/${bug.id}`;
+    ok(await client.delete(path), 204);
+    expectError(await client.get(path), 404, "not_found");
+    expectError(await client.patch(path, { title: "back" }), 404, "not_found");
+    expectError(await client.delete(path), 404, "not_found");
+    expectError(await client.post(`${path}/transition`, { to: "in_progress" }), 404, "not_found");
+    expect(ok<Page>(await client.get(`/projects/${p.id}/bugs`), 200).total).toBe(0);
+  });
+
+  it("a bug of my other project is 404 through this project's path; a malformed id is 404", async () => {
+    const { client, create } = await failedCase();
+    const bug = ok<S["Bug"]>(await create(bugInput()), 201);
+    const other = await newProject(client, "Other");
+    expectError(await client.get(`/projects/${other.id}/bugs/${bug.id}`), 404, "not_found");
+    expectError(await client.patch(`/projects/${other.id}/bugs/${bug.id}`, { title: "x" }), 404, "not_found");
+    expectError(await client.post(`/projects/${other.id}/bugs/${bug.id}/transition`, { to: "in_progress" }), 404, "not_found");
+    expectError(await client.get(`/projects/${other.id}/bugs/not-a-uuid`), 404, "not_found");
+  });
+});
+
+describe("listing bugs", () => {
+  it("filters by status and severity together, newest first, with paging", async () => {
+    const { client, p, create } = await failedCase();
+    const a = ok<S["Bug"]>(await create(bugInput({ title: "A", severity: "critical" })), 201);
+    const b = ok<S["Bug"]>(await create(bugInput({ title: "B", severity: "critical" })), 201);
+    await create(bugInput({ title: "C", severity: "minor" }));
+    ok(await client.post(`/projects/${p.id}/bugs/${a.id}/transition`, { to: "in_progress" }), 200);
+    const ids = async (q: string) => ok<Page>(await client.get(`/projects/${p.id}/bugs?${q}`), 200).items.map((x) => x.id);
+    expect(await ids("severity=critical")).toEqual([b.id, a.id]);
+    expect(await ids("severity=critical&status=open")).toEqual([b.id]);
+    expect(await ids("severity=critical&pageSize=1&page=2")).toEqual([a.id]);
+  });
+
+  it.each(["status=done", "severity=huge", "pageSize=101"])("%s is 400", async (q) => {
+    const { client, p } = await failedCase();
+    expectError(await client.get(`/projects/${p.id}/bugs?${q}`), 400, "validation_failed");
   });
 });
