@@ -1,5 +1,9 @@
 import express, { type Express } from "express";
 import type { Pool } from "pg";
+import { csrfOrigin } from "./middleware/csrfOrigin.ts";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.ts";
+import { securityHeaders } from "./middleware/securityHeaders.ts";
+import { createApiRouter } from "./routes/index.ts";
 
 export interface AppConfig {
   pool: Pool;
@@ -7,13 +11,25 @@ export interface AppConfig {
   origin: string;
 }
 
-/** Builds the API. Contract: contract/openapi.yaml, mounted under /api. */
+const MAX_JSON_BODY_BYTES = 100 * 1024;
+
+/**
+ * Builds the API. Contract: contract/openapi.yaml, mounted under /api.
+ * Middleware order: headers -> CSRF Origin (403) -> JSON parse (400) / 100 KB limit (413)
+ * -> API routes (session 401 -> schema validation 400 -> handler) -> 404 not_found -> errorHandler.
+ */
 export function createApp(config: AppConfig): Express {
-  void config;
   const app = express();
-  // Every route answers 501 until its slice is built (code tickets C1-C8)
-  app.use("/api", (_req, res) => {
-    res.status(501).json({ error: { code: "not_implemented", message: "not implemented" } });
-  });
+
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(csrfOrigin(config.origin));
+  app.use(express.json({ limit: MAX_JSON_BODY_BYTES, strict: false }));
+
+  app.use("/api", createApiRouter(config.pool));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
   return app;
 }
