@@ -6,6 +6,7 @@ import { createRequireProjectMember } from "../middleware/projectMember.ts";
 import { createRequireSession } from "../middleware/session.ts";
 import { validateBody } from "../middleware/validateBody.ts";
 import { createAuthRouter } from "./auth.ts";
+import { createCasesRouter } from "./cases.ts";
 import { createHealthRouter } from "./health.ts";
 import { createProjectScopedRouter, createProjectsRouter } from "./projects.ts";
 
@@ -40,17 +41,9 @@ export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   // Project detail & members (C3)
   projectScopedRouter.use(createProjectScopedRouter(pool));
 
-  // Test cases (C4) and cases export (C7)
-  projectScopedRouter.get("/cases", notImplemented);
-  projectScopedRouter.post("/cases", validateBody("post", "/projects/{projectId}/cases"), notImplemented);
+  // Test cases (C4) and cases export (C7: keep /cases/export before /cases/:caseId)
   projectScopedRouter.get("/cases/export", notImplemented);
-  projectScopedRouter.get("/cases/:caseId", notImplemented);
-  projectScopedRouter.patch(
-    "/cases/:caseId",
-    validateBody("patch", "/projects/{projectId}/cases/{caseId}"),
-    notImplemented,
-  );
-  projectScopedRouter.delete("/cases/:caseId", notImplemented);
+  projectScopedRouter.use(createCasesRouter(pool));
 
   // Test runs (C5) and run export (C7)
   projectScopedRouter.get("/runs", notImplemented);

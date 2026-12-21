@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { csrfOrigin } from "./middleware/csrfOrigin.ts";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.ts";
 import { securityHeaders } from "./middleware/securityHeaders.ts";
+import { rejectNulInput } from "./middleware/validateBody.ts";
 import { createApiRouter } from "./routes/index.ts";
 
 export type LogFn = (line: string) => void;
@@ -23,7 +24,8 @@ const defaultLog: LogFn = (line) => {
 /**
  * Builds the API. Contract: contract/openapi.yaml, mounted under /api.
  * Middleware order: headers -> CSRF Origin (403) -> JSON parse (400) / 100 KB limit (413)
- * -> API routes (session 401 -> schema validation 400 -> handler) -> 404 not_found -> errorHandler.
+ * -> NUL guard (400) -> API routes (session 401 -> schema validation 400 -> handler)
+ * -> 404 not_found -> errorHandler.
  */
 export function createApp(config: AppConfig): Express {
   const app = express();
@@ -34,6 +36,7 @@ export function createApp(config: AppConfig): Express {
   app.use(securityHeaders);
   app.use(csrfOrigin(config.origin));
   app.use(express.json({ limit: MAX_JSON_BODY_BYTES, strict: false }));
+  app.use(rejectNulInput);
 
   app.use("/api", createApiRouter({ pool: config.pool, log: config.log ?? defaultLog }));
 

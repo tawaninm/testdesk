@@ -7,19 +7,61 @@ import { ValidationError, type ErrorFields } from "../errors.ts";
 
 export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
 
+declare module "express-serve-static-core" {
+  interface Request {
+    validatedQuery?: Record<string, unknown>;
+  }
+}
+
+interface OpenApiParameter {
+  $ref?: string;
+  name?: string;
+  in?: string;
+  required?: boolean;
+  schema?: Record<string, unknown>;
+}
+
+interface OpenApiOperation {
+  parameters?: OpenApiParameter[];
+  requestBody?: {
+    content?: Record<string, { schema?: unknown }>;
+  };
+}
+
+interface OpenApiPathItem {
+  parameters?: OpenApiParameter[];
+  get?: OpenApiOperation;
+  post?: OpenApiOperation;
+  put?: OpenApiOperation;
+  patch?: OpenApiOperation;
+  delete?: OpenApiOperation;
+}
+
 interface OpenApiDocument {
-  paths?: Record<string, Record<string, {
-    requestBody?: {
-      content?: Record<string, { schema?: unknown }>;
-    };
-  }>>;
+  paths?: Record<string, OpenApiPathItem>;
   components?: {
     schemas?: Record<string, unknown>;
+    parameters?: Record<string, OpenApiParameter>;
   };
+}
+
+interface ResolvedQueryParam {
+  name: string;
+  required: boolean;
+  schema: Record<string, unknown>;
+  primitiveType: "integer" | "number" | "boolean" | "string" | "other";
+}
+
+interface CompiledQueryValidator {
+  validate: ValidateFunction;
+  params: ResolvedQueryParam[];
 }
 
 const SPEC_ID = "openapi://testdesk";
 const SCHEMA_REF_PREFIX = "#/components/schemas/";
+const PARAM_REF_PREFIX = "#/components/parameters/";
+const INTEGER_RE = /^-?\d+$/;
+const HTTP_METHODS: readonly HttpMethod[] = ["get", "post", "put", "patch", "delete"];
 
 function rewriteRefs(node: unknown): unknown {
   if (Array.isArray(node)) {
@@ -39,35 +81,118 @@ function rewriteRefs(node: unknown): unknown {
   return node;
 }
 
-function buildValidators(): Map<string, ValidateFunction> {
+function resolveParameter(
+  param: OpenApiParameter,
+  componentParams: Record<string, OpenApiParameter> | undefined,
+): OpenApiParameter | null {
+  if (typeof param.$ref === "string" && param.$ref.startsWith(PARAM_REF_PREFIX)) {
+    const name = param.$ref.slice(PARAM_REF_PREFIX.length);
+    return componentParams?.[name] ?? null;
+  }
+  return param;
+}
+
+function resolvePrimitiveType(
+  schema: Record<string, unknown>,
+  componentSchemas: Record<string, unknown> | undefined,
+): ResolvedQueryParam["primitiveType"] {
+  let target: Record<string, unknown> | undefined = schema;
+  if (typeof target.$ref === "string" && target.$ref.startsWith(SCHEMA_REF_PREFIX)) {
+    const refName = target.$ref.slice(SCHEMA_REF_PREFIX.length);
+    const refSchema = componentSchemas?.[refName];
+    target = refSchema && typeof refSchema === "object" ? (refSchema as Record<string, unknown>) : undefined;
+  }
+  const type = target?.type;
+  if (type === "integer" || type === "number" || type === "boolean" || type === "string") {
+    return type;
+  }
+  return "other";
+}
+
+function buildValidators(): {
+  bodyValidators: Map<string, ValidateFunction>;
+  queryValidators: Map<string, CompiledQueryValidator>;
+} {
   const specUrl = new URL("../../../contract/openapi.yaml", import.meta.url);
   const spec = parse(readFileSync(specUrl, "utf8")) as OpenApiDocument;
 
-  const ajv = new Ajv2020({ allErrors: true });
   const applyFormats = addFormats.default;
-  applyFormats(ajv);
+
+  const bodyAjv = new Ajv2020({ allErrors: true });
+  applyFormats(bodyAjv);
+
+  const queryAjv = new Ajv2020({ allErrors: true, useDefaults: true });
+  applyFormats(queryAjv);
 
   if (spec.components?.schemas) {
-    ajv.addSchema({
+    const defsSchema = {
       $id: SPEC_ID,
       $defs: rewriteRefs(spec.components.schemas),
-    });
+    };
+    bodyAjv.addSchema(defsSchema);
+    queryAjv.addSchema(defsSchema);
   }
 
-  const validators = new Map<string, ValidateFunction>();
+  const bodyValidators = new Map<string, ValidateFunction>();
+  const queryValidators = new Map<string, CompiledQueryValidator>();
+
   for (const [openApiPath, pathItem] of Object.entries(spec.paths ?? {})) {
-    for (const [method, operation] of Object.entries(pathItem)) {
-      const schema = operation?.requestBody?.content?.["application/json"]?.schema;
-      if (!schema) continue;
-      const compiled = ajv.compile(rewriteRefs(schema) as object);
-      validators.set(`${method.toLowerCase()} ${openApiPath}`, compiled);
+    const pathParams = pathItem.parameters ?? [];
+
+    for (const method of HTTP_METHODS) {
+      const operation = pathItem[method];
+      if (!operation) continue;
+
+      const key = `${method} ${openApiPath}`;
+
+      const bodySchema = operation.requestBody?.content?.["application/json"]?.schema;
+      if (bodySchema) {
+        bodyValidators.set(key, bodyAjv.compile(rewriteRefs(bodySchema) as object));
+      }
+
+      // Operation parameters override path-level parameters with the same (in, name).
+      const mergedQueryParams = new Map<string, ResolvedQueryParam>();
+      for (const rawParam of [...pathParams, ...(operation.parameters ?? [])]) {
+        const resolved = resolveParameter(rawParam, spec.components?.parameters);
+        if (!resolved || resolved.in !== "query" || !resolved.name || !resolved.schema) continue;
+        mergedQueryParams.set(resolved.name, {
+          name: resolved.name,
+          required: Boolean(resolved.required),
+          schema: resolved.schema,
+          primitiveType: resolvePrimitiveType(resolved.schema, spec.components?.schemas),
+        });
+      }
+
+      if (mergedQueryParams.size > 0) {
+        const params = [...mergedQueryParams.values()];
+        const properties: Record<string, unknown> = {};
+        const required: string[] = [];
+        for (const param of params) {
+          properties[param.name] = rewriteRefs(param.schema);
+          if (param.required) {
+            required.push(param.name);
+          }
+        }
+        const querySchema: Record<string, unknown> = {
+          type: "object",
+          properties,
+          additionalProperties: true,
+        };
+        if (required.length > 0) {
+          querySchema.required = required;
+        }
+        queryValidators.set(key, {
+          validate: queryAjv.compile(querySchema),
+          params,
+        });
+      }
     }
   }
 
-  return validators;
+  return { bodyValidators, queryValidators };
 }
 
-const validators = buildValidators();
+const { bodyValidators, queryValidators } = buildValidators();
 
 function pointerToField(instancePath: string): string {
   if (!instancePath) return "";
@@ -108,13 +233,100 @@ function extractFields(errors: ErrorObject[] | null | undefined): ErrorFields {
   return fields;
 }
 
+const NUL_MESSAGE = "must not contain NUL character";
+
+function containsNul(root: unknown): boolean {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (typeof current === "string") {
+      if (current.includes("\u0000")) return true;
+      continue;
+    }
+    if (Array.isArray(current)) {
+      for (const item of current) stack.push(item);
+      continue;
+    }
+    if (current !== null && typeof current === "object") {
+      for (const [k, v] of Object.entries(current)) {
+        if (k.includes("\u0000")) return true;
+        stack.push(v);
+      }
+    }
+  }
+  return false;
+}
+
+function collectBodyNulFields(root: unknown, fields: ErrorFields): void {
+  const stack: Array<{ value: unknown; path: string }> = [{ value: root, path: "" }];
+  while (stack.length > 0) {
+    const frame = stack.pop()!;
+    const { value, path } = frame;
+
+    if (typeof value === "string") {
+      if (value.includes("\u0000")) {
+        fields[path || "body"] ??= NUL_MESSAGE;
+      }
+      continue;
+    }
+
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i--) {
+        const nextPath = path ? `${path}.${i}` : String(i);
+        stack.push({ value: value[i], path: nextPath });
+      }
+      continue;
+    }
+
+    if (value !== null && typeof value === "object") {
+      const entries = Object.entries(value);
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const [key, nested] = entries[i]!;
+        const nextPath = path ? `${path}.${key}` : key;
+        if (key.includes("\u0000")) {
+          fields[nextPath] ??= NUL_MESSAGE;
+        }
+        stack.push({ value: nested, path: nextPath });
+      }
+    }
+  }
+}
+
+/**
+ * Global NUL-byte guard for all API routes. Postgres `text` columns cannot store `\u0000`,
+ * so any string in `req.body` (at any depth) or `req.query` containing `\u0000` is rejected
+ * with 400 `validation_failed` naming every offending field.
+ */
+export const rejectNulInput: RequestHandler = (req, _res, next) => {
+  const fields: ErrorFields = {};
+
+  if (req.body !== undefined) {
+    collectBodyNulFields(req.body, fields);
+  }
+
+  if (req.query && typeof req.query === "object") {
+    for (const [key, value] of Object.entries(req.query)) {
+      if (key.includes("\u0000") || containsNul(value)) {
+        fields[key] ??= NUL_MESSAGE;
+      }
+    }
+  }
+
+  if (Object.keys(fields).length > 0) {
+    next(new ValidationError(fields));
+    return;
+  }
+
+  next();
+};
+
 /**
  * Validates `req.body` against the JSON requestBody schema defined for `(method, openApiPath)`
  * in `contract/openapi.yaml`. Fails fast at startup if the operation has no schema.
  */
 export function validateBody(method: HttpMethod, openApiPath: string): RequestHandler {
   const key = `${method} ${openApiPath}`;
-  const validate = validators.get(key);
+  const validate = bodyValidators.get(key);
   if (!validate) {
     throw new Error(`No requestBody schema found in contract/openapi.yaml for ${key}`);
   }
@@ -125,5 +337,61 @@ export function validateBody(method: HttpMethod, openApiPath: string): RequestHa
       return;
     }
     next(new ValidationError(extractFields(validate.errors)));
+  };
+}
+
+function coerceQueryValue(raw: unknown, primitiveType: ResolvedQueryParam["primitiveType"]): unknown {
+  if (typeof raw !== "string") {
+    return raw;
+  }
+  if (primitiveType === "integer") {
+    if (!INTEGER_RE.test(raw)) return raw;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) ? parsed : raw;
+  }
+  if (primitiveType === "number") {
+    if (raw.trim() === "") return raw;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : raw;
+  }
+  if (primitiveType === "boolean") {
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    return raw;
+  }
+  return raw;
+}
+
+/**
+ * Validates `req.query` against the query parameter schemas defined for `(method, openApiPath)`
+ * in `contract/openapi.yaml`, applying defaults and coercing typed scalars.
+ * Stores the validated query object on `req.validatedQuery` (Express 5 `req.query` is read-only).
+ * Fails fast at startup if the operation defines no query parameters.
+ */
+export function validateQuery(method: HttpMethod, openApiPath: string): RequestHandler {
+  const key = `${method} ${openApiPath}`;
+  const compiled = queryValidators.get(key);
+  if (!compiled) {
+    throw new Error(`No query parameters found in contract/openapi.yaml for ${key}`);
+  }
+
+  return (req, _res, next) => {
+    const candidate: Record<string, unknown> = {};
+    const query = req.query as Record<string, unknown>;
+
+    for (const param of compiled.params) {
+      const raw = query[param.name];
+      if (raw !== undefined) {
+        candidate[param.name] = coerceQueryValue(raw, param.primitiveType);
+      }
+    }
+
+    if (compiled.validate(candidate)) {
+      req.validatedQuery = candidate;
+      next();
+      return;
+    }
+
+    next(new ValidationError(extractFields(compiled.validate.errors)));
   };
 }
