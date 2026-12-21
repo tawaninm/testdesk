@@ -47,6 +47,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   }
 
   if (err instanceof AppError) {
+    if (err.headers) {
+      for (const [key, value] of Object.entries(err.headers)) {
+        res.setHeader(key, value);
+      }
+    }
     res.status(err.status).json(formatErrorBody(err.code, err.message, err.fields));
     return;
   }

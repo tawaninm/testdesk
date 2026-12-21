@@ -1,9 +1,16 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
+import type { LogFn } from "../app.ts";
 import { NotImplementedError } from "../errors.ts";
-import { requireSession } from "../middleware/session.ts";
+import { createRequireSession } from "../middleware/session.ts";
 import { validateBody } from "../middleware/validateBody.ts";
+import { createAuthRouter } from "./auth.ts";
 import { createHealthRouter } from "./health.ts";
+
+export interface ApiRouterDeps {
+  pool: Pool;
+  log: LogFn;
+}
 
 const notImplemented: RequestHandler = (_req, _res, next) => {
   next(new NotImplementedError());
@@ -14,17 +21,13 @@ const notImplemented: RequestHandler = (_req, _res, next) => {
  * Order per route: session check (401) -> OpenAPI body validation (400) -> handler (501 until built).
  * Unknown routes fall through to the 404 not_found handler in app.ts.
  */
-export function createApiRouter(pool: Pool): Router {
+export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   const router = Router();
+  const requireSession = createRequireSession(pool);
 
-  // Public routes (security: [])
+  // Health (C1) and Auth (C2)
   router.use(createHealthRouter(pool));
-  router.post("/auth/signup", validateBody("post", "/auth/signup"), notImplemented);
-  router.post("/auth/login", validateBody("post", "/auth/login"), notImplemented);
-
-  // Auth (C2)
-  router.post("/auth/logout", requireSession, notImplemented);
-  router.get("/auth/me", requireSession, notImplemented);
+  router.use(createAuthRouter({ pool, log, requireSession }));
 
   // Projects and members (C3)
   router.get("/projects", requireSession, notImplemented);

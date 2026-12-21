@@ -7,18 +7,20 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields?: ErrorFields;
+  readonly headers?: Record<string, string>;
 
   constructor(
     status: number,
     code: string,
     message: string,
-    options?: { fields?: ErrorFields; cause?: unknown },
+    options?: { fields?: ErrorFields; headers?: Record<string, string>; cause?: unknown },
   ) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = new.target.name;
     this.status = status;
     this.code = code;
     this.fields = options?.fields;
+    this.headers = options?.headers;
   }
 }
 
@@ -41,8 +43,8 @@ export class PayloadTooLargeError extends AppError {
 }
 
 export class UnauthenticatedError extends AppError {
-  constructor(message = "Authentication required") {
-    super(401, "unauthenticated", message);
+  constructor(message = "Authentication required", code = "unauthenticated") {
+    super(401, code, message);
   }
 }
 
@@ -61,6 +63,14 @@ export class NotFoundError extends AppError {
 export class ConflictError extends AppError {
   constructor(code = "conflict", message = "Conflict") {
     super(409, code, message);
+  }
+}
+
+export class RateLimitedError extends AppError {
+  constructor(retryAfterSeconds: number, message = "Too many attempts; try again later") {
+    super(429, "rate_limited", message, {
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    });
   }
 }
 
