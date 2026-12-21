@@ -106,8 +106,9 @@ interface LoginAttemptStatsRow {
 }
 
 /**
- * Counts failed login attempts in the last 15 minutes for lower(email) and for the client IP,
- * along with seconds until the oldest counted attempt exits the 15-minute window.
+ * Counts login attempts in the last 15 minutes for lower(email) and for the client IP
+ * (including any in-flight attempt already inserted), along with seconds until the oldest
+ * counted attempt exits the 15-minute window.
  */
 export async function getLoginAttemptStats(
   pool: Pool,
@@ -149,10 +150,23 @@ export async function getLoginAttemptStats(
   };
 }
 
-export async function recordFailedLoginAttempt(pool: Pool, email: string, ip: string): Promise<void> {
-  await pool.query(
+export async function insertLoginAttempt(pool: Pool, email: string, ip: string): Promise<string> {
+  const result = await pool.query<{ id: string }>(
     `INSERT INTO login_attempts (email, ip, at)
-     VALUES ($1, $2, now())`,
+     VALUES ($1, $2, now())
+     RETURNING id`,
     [email, ip],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error("INSERT INTO login_attempts returned no row");
+  }
+  return String(row.id);
+}
+
+export async function deleteLoginAttempt(pool: Pool, id: string): Promise<void> {
+  await pool.query(
+    `DELETE FROM login_attempts WHERE id = $1`,
+    [id],
   );
 }

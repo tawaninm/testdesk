@@ -7,11 +7,12 @@ import { ConflictError, RateLimitedError, UnauthenticatedError } from "../errors
 import {
   createSession,
   createUserWithSession,
+  deleteLoginAttempt,
   deleteSession,
   findLiveSessionUser,
   findUserByEmail,
   getLoginAttemptStats,
-  recordFailedLoginAttempt,
+  insertLoginAttempt,
   type LoginAttemptStats,
 } from "../repositories/authRepository.ts";
 
@@ -81,8 +82,8 @@ function emitFailedLoginLog(log: LogFn, email: string, ip: string): void {
 }
 
 function computeRetryAfterSeconds(stats: LoginAttemptStats): number | null {
-  const emailBlocked = stats.emailCount >= EMAIL_FAILURE_LIMIT;
-  const ipBlocked = stats.ipCount >= IP_FAILURE_LIMIT;
+  const emailBlocked = stats.emailCount > EMAIL_FAILURE_LIMIT;
+  const ipBlocked = stats.ipCount > IP_FAILURE_LIMIT;
   if (!emailBlocked && !ipBlocked) return null;
 
   const candidates: number[] = [];
@@ -133,33 +134,53 @@ export async function loginUser(
   input: LoginInput,
   ip: string,
 ): Promise<AuthResult> {
-  const stats = await getLoginAttemptStats(pool, input.email, ip);
-  const retryAfter = computeRetryAfterSeconds(stats);
-  if (retryAfter !== null) {
-    emitFailedLoginLog(log, input.email, ip);
-    throw new RateLimitedError(retryAfter);
+  const attemptId = await insertLoginAttempt(pool, input.email, ip);
+  let keepAttempt = false;
+  let attemptDeleted = false;
+
+  try {
+    const stats = await getLoginAttemptStats(pool, input.email, ip);
+    const retryAfter = computeRetryAfterSeconds(stats);
+    if (retryAfter !== null) {
+      await deleteLoginAttempt(pool, attemptId);
+      attemptDeleted = true;
+      emitFailedLoginLog(log, input.email, ip);
+      throw new RateLimitedError(retryAfter);
+    }
+
+    const user = await findUserByEmail(pool, input.email);
+    const passwordMatches = await argon2.verify(
+      user ? user.passwordHash : DUMMY_PASSWORD_HASH,
+      input.password,
+    );
+
+    if (!user || !passwordMatches) {
+      keepAttempt = true;
+      emitFailedLoginLog(log, input.email, ip);
+      throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE, "invalid_credentials");
+    }
+
+    await deleteLoginAttempt(pool, attemptId);
+    attemptDeleted = true;
+
+    const sid = generateSessionToken();
+    const sessionHash = hashSessionToken(sid);
+    await createSession(pool, sessionHash, user.id);
+
+    return {
+      user: { id: user.id, email: user.email, displayName: user.displayName },
+      sid,
+    };
+  } catch (err) {
+    if (!keepAttempt && !attemptDeleted) {
+      try {
+        await deleteLoginAttempt(pool, attemptId);
+      } catch {
+        // Preserve the original failure.
+      }
+    }
+    throw err;
   }
-
-  const user = await findUserByEmail(pool, input.email);
-  const passwordMatches = await argon2.verify(
-    user ? user.passwordHash : DUMMY_PASSWORD_HASH,
-    input.password,
-  );
-
-  if (!user || !passwordMatches) {
-    await recordFailedLoginAttempt(pool, input.email, ip);
-    emitFailedLoginLog(log, input.email, ip);
-    throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE, "invalid_credentials");
-  }
-
-  const sid = generateSessionToken();
-  const sessionHash = hashSessionToken(sid);
-  await createSession(pool, sessionHash, user.id);
-
-  return {
-    user: { id: user.id, email: user.email, displayName: user.displayName },
-    sid,
-  };
 }
 
 export async function authenticateSession(
