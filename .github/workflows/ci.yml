@@ -37,6 +37,8 @@ jobs:
       - run: npm run lint
       - run: npm run test:unit
       - run: npm run test:int
+        # unit and integration report separately: run this even when test:unit fails
+        if: ${{ !cancelled() }}
 
   secrets:
     runs-on: ubuntu-latest
