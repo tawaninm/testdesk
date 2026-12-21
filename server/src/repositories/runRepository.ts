@@ -32,6 +32,7 @@ export interface RunCaseRow {
   updatedBy: string | null;
   updatedAt: Date | string;
   position: number;
+  bugIds: string[];
 }
 
 export interface RunDetailRow {
@@ -112,10 +113,22 @@ async function findRunRow(
 
 async function findRunCaseRows(
   executor: QueryExecutor,
+  projectId: string,
   runId: string,
 ): Promise<RunCaseRow[]> {
   const result = await executor.query<RunCaseRow>(
-    `SELECT
+    `WITH run_bugs AS (
+       SELECT
+         b.run_case_id,
+         array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC) AS bug_ids
+       FROM bugs b
+       JOIN run_cases rc ON rc.id = b.run_case_id
+       WHERE rc.run_id = $1
+         AND b.project_id = $2
+         AND b.deleted_at IS NULL
+       GROUP BY b.run_case_id
+     )
+     SELECT
        rc.id,
        rc.case_id AS "caseId",
        rc.title,
@@ -128,18 +141,21 @@ async function findRunCaseRows(
        rc.version,
        u.display_name AS "updatedBy",
        rc.updated_at AS "updatedAt",
-       rc.position
+       rc.position,
+       COALESCE(rb.bug_ids, ARRAY[]::text[]) AS "bugIds"
      FROM run_cases rc
      LEFT JOIN users u ON u.id = rc.updated_by
+     LEFT JOIN run_bugs rb ON rb.run_case_id = rc.id
      WHERE rc.run_id = $1
      ORDER BY rc.position ASC, rc.id ASC`,
-    [runId],
+    [runId, projectId],
   );
   return result.rows;
 }
 
 async function findRunCaseRow(
   executor: QueryExecutor,
+  projectId: string,
   runId: string,
   runCaseId: string,
 ): Promise<RunCaseRow | null> {
@@ -157,12 +173,22 @@ async function findRunCaseRow(
        rc.version,
        u.display_name AS "updatedBy",
        rc.updated_at AS "updatedAt",
-       rc.position
+       rc.position,
+       COALESCE(
+         (
+           SELECT array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC)
+           FROM bugs b
+           WHERE b.run_case_id = rc.id
+             AND b.project_id = $3
+             AND b.deleted_at IS NULL
+         ),
+         ARRAY[]::text[]
+       ) AS "bugIds"
      FROM run_cases rc
      LEFT JOIN users u ON u.id = rc.updated_by
      WHERE rc.id = $1
        AND rc.run_id = $2`,
-    [runCaseId, runId],
+    [runCaseId, runId, projectId],
   );
   return result.rows[0] ?? null;
 }
@@ -247,7 +273,8 @@ export async function createRunWithCases(
            version,
            NULL::text AS "updatedBy",
            updated_at AS "updatedAt",
-           position`,
+           position,
+           ARRAY[]::text[] AS "bugIds"`,
         [run.id, input.caseIds, input.projectId],
       );
 
@@ -276,7 +303,7 @@ export async function findRunDetail(
   if (!run) {
     return null;
   }
-  const cases = await findRunCaseRows(pool, run.id);
+  const cases = await findRunCaseRows(pool, projectId, run.id);
   return { run, cases };
 }
 
@@ -404,7 +431,17 @@ export async function updateRunCaseResult(
          u.version,
          usr.display_name AS "updatedBy",
          u."updatedAt",
-         u.position
+         u.position,
+         COALESCE(
+           (
+             SELECT array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC)
+             FROM bugs b
+             WHERE b.run_case_id = u.id
+               AND b.project_id = $7
+               AND b.deleted_at IS NULL
+           ),
+           ARRAY[]::text[]
+         ) AS "bugIds"
        FROM updated u
        LEFT JOIN users usr ON usr.id = u."updatedById"`,
       [
@@ -423,7 +460,7 @@ export async function updateRunCaseResult(
       return { kind: "updated", runCase: updated };
     }
 
-    const current = await findRunCaseRow(client, input.runId, input.runCaseId);
+    const current = await findRunCaseRow(client, input.projectId, input.runId, input.runCaseId);
     if (!current) {
       return { kind: "not_found" };
     }
@@ -461,7 +498,7 @@ export async function closeRunById(
       return null;
     }
 
-    const cases = await findRunCaseRows(client, run.id);
+    const cases = await findRunCaseRows(client, projectId, run.id);
     return { run, cases };
   });
 }

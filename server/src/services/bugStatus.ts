@@ -2,15 +2,21 @@ import type { components } from "../../../shared/api.ts";
 
 export type BugStatus = components["schemas"]["BugStatus"];
 
+const TRANSITIONS: Record<BugStatus, readonly BugStatus[]> = {
+  open: ["in_progress"],
+  in_progress: ["fixed"],
+  fixed: ["verified", "reopened"],
+  verified: ["closed"],
+  closed: [],
+  reopened: ["in_progress"],
+};
+
 /** True when the status flow in contract/openapi.yaml (transitionBug) allows from -> to. */
 export function canTransition(from: BugStatus, to: BugStatus): boolean {
-  void from;
-  void to;
-  throw new Error("not implemented");
+  return TRANSITIONS[from].includes(to);
 }
 
 /** Statuses reachable from `from` in one move, for Bug.allowedTransitions. */
 export function nextStatuses(from: BugStatus): BugStatus[] {
-  void from;
-  throw new Error("not implemented");
+  return [...TRANSITIONS[from]];
 }

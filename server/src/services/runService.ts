@@ -58,6 +58,7 @@ function formatRunCase(row: RunCaseRow): RunCase {
     version: row.version,
     updatedBy: row.updatedBy,
     updatedAt: toIsoString(row.updatedAt),
+    bugIds: row.bugIds,
   };
 }
 

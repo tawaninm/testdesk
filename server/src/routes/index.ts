@@ -4,8 +4,8 @@ import type { LogFn } from "../app.ts";
 import { NotImplementedError } from "../errors.ts";
 import { createRequireProjectMember } from "../middleware/projectMember.ts";
 import { createRequireSession } from "../middleware/session.ts";
-import { validateBody } from "../middleware/validateBody.ts";
 import { createAuthRouter } from "./auth.ts";
+import { createBugsRouter } from "./bugs.ts";
 import { createCasesRouter } from "./cases.ts";
 import { createHealthRouter } from "./health.ts";
 import { createProjectScopedRouter, createProjectsRouter } from "./projects.ts";
@@ -51,20 +51,7 @@ export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   projectScopedRouter.get("/runs/:runId/export", notImplemented);
 
   // Bugs (C6)
-  projectScopedRouter.get("/bugs", notImplemented);
-  projectScopedRouter.post("/bugs", validateBody("post", "/projects/{projectId}/bugs"), notImplemented);
-  projectScopedRouter.get("/bugs/:bugId", notImplemented);
-  projectScopedRouter.patch(
-    "/bugs/:bugId",
-    validateBody("patch", "/projects/{projectId}/bugs/{bugId}"),
-    notImplemented,
-  );
-  projectScopedRouter.delete("/bugs/:bugId", notImplemented);
-  projectScopedRouter.post(
-    "/bugs/:bugId/transition",
-    validateBody("post", "/projects/{projectId}/bugs/{bugId}/transition"),
-    notImplemented,
-  );
+  projectScopedRouter.use(createBugsRouter(pool));
 
   // Dashboard (C8)
   projectScopedRouter.get("/dashboard", notImplemented);
