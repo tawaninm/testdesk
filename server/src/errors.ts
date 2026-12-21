@@ -8,12 +8,18 @@ export class AppError extends Error {
   readonly code: string;
   readonly fields?: ErrorFields;
   readonly headers?: Record<string, string>;
+  readonly extra?: Record<string, unknown>;
 
   constructor(
     status: number,
     code: string,
     message: string,
-    options?: { fields?: ErrorFields; headers?: Record<string, string>; cause?: unknown },
+    options?: {
+      fields?: ErrorFields;
+      headers?: Record<string, string>;
+      extra?: Record<string, unknown>;
+      cause?: unknown;
+    },
   ) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = new.target.name;
@@ -21,6 +27,7 @@ export class AppError extends Error {
     this.code = code;
     this.fields = options?.fields;
     this.headers = options?.headers;
+    this.extra = options?.extra;
   }
 }
 
@@ -61,8 +68,8 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(code = "conflict", message = "Conflict") {
-    super(409, code, message);
+  constructor(code = "conflict", message = "Conflict", extra?: Record<string, unknown>) {
+    super(409, code, message, extra ? { extra } : undefined);
   }
 }
 

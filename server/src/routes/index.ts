@@ -9,6 +9,7 @@ import { createAuthRouter } from "./auth.ts";
 import { createCasesRouter } from "./cases.ts";
 import { createHealthRouter } from "./health.ts";
 import { createProjectScopedRouter, createProjectsRouter } from "./projects.ts";
+import { createRunsRouter } from "./runs.ts";
 
 export interface ApiRouterDeps {
   pool: Pool;
@@ -46,15 +47,7 @@ export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
   projectScopedRouter.use(createCasesRouter(pool));
 
   // Test runs (C5) and run export (C7)
-  projectScopedRouter.get("/runs", notImplemented);
-  projectScopedRouter.post("/runs", validateBody("post", "/projects/{projectId}/runs"), notImplemented);
-  projectScopedRouter.get("/runs/:runId", notImplemented);
-  projectScopedRouter.patch(
-    "/runs/:runId/cases/:runCaseId",
-    validateBody("patch", "/projects/{projectId}/runs/{runId}/cases/{runCaseId}"),
-    notImplemented,
-  );
-  projectScopedRouter.post("/runs/:runId/close", notImplemented);
+  projectScopedRouter.use(createRunsRouter(pool));
   projectScopedRouter.get("/runs/:runId/export", notImplemented);
 
   // Bugs (C6)

@@ -52,7 +52,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
         res.setHeader(key, value);
       }
     }
-    res.status(err.status).json(formatErrorBody(err.code, err.message, err.fields));
+    const body = formatErrorBody(err.code, err.message, err.fields);
+    res.status(err.status).json(err.extra ? { ...err.extra, ...body } : body);
     return;
   }
 

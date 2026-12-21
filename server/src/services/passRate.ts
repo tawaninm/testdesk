@@ -4,6 +4,9 @@ export type ResultCounts = components["schemas"]["ResultCounts"];
 
 /** pass / (total - skipped - untested); null when that divisor is 0. */
 export function passRate(counts: ResultCounts): number | null {
-  void counts;
-  throw new Error("not implemented");
+  const divisor = counts.pass + counts.fail + counts.blocked;
+  if (divisor <= 0) {
+    return null;
+  }
+  return counts.pass / divisor;
 }
