@@ -1,0 +1,87 @@
+// A06 Insecure Design, login part (docs/test-plan.md): 5 failed logins per email in 15 minutes,
+// or 20 per IP, get 429 with Retry-After. Counts live in `login_attempts` because Vercel
+// functions share no memory. The pageSize and 500-case limits are tested with their slices (C4, C5).
+// The client IP comes from X-Forwarded-For (one trusted proxy hop, as on Vercel), so each test
+// uses its own documentation-range IP and the other test files, which send none, are not counted.
+import { describe, expect, it } from "vitest";
+import { anon, expectError, ok, PASSWORD, pool, signup, uniqueEmail } from "./helpers.ts";
+
+const WINDOW_SECONDS = 15 * 60;
+const login = (email: string, password: string, ip: string) =>
+  anon.post("/auth/login", { email, password }, { "X-Forwarded-For": ip });
+
+function retryAfter(res: { headers: Record<string, string | undefined> }): number {
+  const raw = res.headers["retry-after"];
+  expect(raw, "Retry-After header").toMatch(/^\d+$/);
+  return Number(raw);
+}
+
+describe("login rate limit per email", () => {
+  it("the 6th failed login for one email in 15 minutes gets 429 with Retry-After", async () => {
+    const { email } = await signup();
+    for (let i = 0; i < 5; i++) ok(await login(email, "not the password", "198.51.100.1"), 401);
+    const res = await login(email, "not the password", "198.51.100.1");
+    expectError(res, 429, "rate_limited");
+    const seconds = retryAfter(res);
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds).toBeLessThanOrEqual(WINDOW_SECONDS);
+  });
+
+  it("once limited, the right password is refused too, from any IP", async () => {
+    const { email } = await signup();
+    for (let i = 0; i < 5; i++) ok(await login(email, "not the password", "198.51.100.2"), 401);
+    expectError(await login(email, PASSWORD, "198.51.100.2"), 429, "rate_limited");
+    expectError(await login(email, PASSWORD, "198.51.100.3"), 429, "rate_limited");
+  });
+
+  it("the email is counted without case", async () => {
+    const { email } = await signup();
+    for (const e of [email, email.toUpperCase(), email, email.toUpperCase(), email]) {
+      ok(await login(e, "not the password", "198.51.100.4"), 401);
+    }
+    expectError(await login(email.toUpperCase(), "not the password", "198.51.100.4"), 429, "rate_limited");
+  });
+
+  it("an unknown email is limited the same way, so the limit does not tell which emails exist", async () => {
+    const email = uniqueEmail();
+    for (let i = 0; i < 5; i++) ok(await login(email, PASSWORD, "198.51.100.5"), 401);
+    expectError(await login(email, PASSWORD, "198.51.100.5"), 429, "rate_limited");
+  });
+
+  it("successful logins are not counted", async () => {
+    const { email } = await signup();
+    for (let i = 0; i < 6; i++) ok(await login(email, PASSWORD, "198.51.100.6"), 200);
+    ok(await login(email, "not the password", "198.51.100.6"), 401);
+  });
+
+  it("failed attempts older than 15 minutes are not counted", async () => {
+    const { email } = await signup();
+    await pool.query(
+      "insert into login_attempts (email, ip, at) select $1, '198.51.100.7', now() - interval '16 minutes' from generate_series(1, 5)",
+      [email],
+    );
+    ok(await login(email, "not the password", "198.51.100.7"), 401);
+  });
+
+  it("each failed login is stored in login_attempts with the client IP", async () => {
+    const { email } = await signup();
+    for (let i = 0; i < 3; i++) ok(await login(email, "not the password", "198.51.100.8"), 401);
+    const rows = await pool.query<{ ip: string }>("select ip from login_attempts where lower(email) = lower($1)", [email]);
+    expect(rows.rows.map((r) => r.ip)).toEqual(["198.51.100.8", "198.51.100.8", "198.51.100.8"]);
+  });
+});
+
+describe("login rate limit per IP", () => {
+  it("the 21st failed login from one IP in 15 minutes gets 429, even for a new email", async () => {
+    for (let i = 0; i < 20; i++) ok(await login(uniqueEmail(), "not the password", "203.0.113.1"), 401);
+    const res = await login(uniqueEmail(), "not the password", "203.0.113.1");
+    expectError(res, 429, "rate_limited");
+    expect(retryAfter(res)).toBeLessThanOrEqual(WINDOW_SECONDS);
+  });
+
+  it("another IP is not blocked by it", async () => {
+    for (let i = 0; i < 20; i++) ok(await login(uniqueEmail(), "not the password", "203.0.113.2"), 401);
+    const { email } = await signup();
+    ok(await login(email, PASSWORD, "203.0.113.3"), 200);
+  });
+});

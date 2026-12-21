@@ -35,6 +35,13 @@ describe("health", () => {
     expect(err.message.length).toBeLessThanOrEqual(120);
     expect(JSON.stringify(err)).not.toMatch(/127\.0\.0\.1|postgres|\d{4,5}/);
   });
+
+  it("login with the database down gets 503 with no internals, not 401 or 500", async () => {
+    const res = await request(down).post("/api/auth/login").set("Origin", ORIGIN)
+      .send({ email: "someone@example.test", password: "correct horse battery" });
+    const err = expectError(res, 503);
+    expect(JSON.stringify(err)).not.toMatch(/127\.0\.0\.1|postgres|\d{4,5}/);
+  });
 });
 
 describe("one error shape", () => {
