@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
+import PageHeader from "../components/PageHeader.vue";
 </script>
 
 <template>
-  <section class="surface-card not-found-page">
-    <h1>Page not found</h1>
-    <p class="muted">The page you requested could not be found.</p>
+  <PageHeader title="Page not found" />
+  <div class="page-body">
+    <p>Nothing lives at this address. Check the link, or start from your projects.</p>
     <RouterLink to="/projects" class="btn">Back to projects</RouterLink>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.not-found-page {
-  padding: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
+.btn {
+  margin-top: var(--space-4);
 }
 </style>

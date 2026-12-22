@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute } from "vue-router";
+import PageHeader from "../components/PageHeader.vue";
 
 const route = useRoute();
 const heading = computed(() => route.meta.heading ?? route.meta.title ?? "Project");
 </script>
 
 <template>
-  <section class="placeholder-page">
-    <div class="page-header">
-      <h1>{{ heading }}</h1>
-    </div>
-    <div class="surface-card placeholder-card">
-      <p class="muted">This screen will be implemented in an upcoming milestone.</p>
-    </div>
-  </section>
+  <PageHeader :title="heading" />
+  <div class="page-body">
+    <p class="muted">This screen is not built yet.</p>
+  </div>
 </template>
-
-<style scoped>
-.placeholder-card {
-  padding: var(--space-6);
-}
-</style>

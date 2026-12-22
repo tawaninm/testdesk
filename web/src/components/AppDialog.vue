@@ -63,12 +63,6 @@ onBeforeUnmount(() => {
 function handleCancel(): void {
   emit("close");
 }
-
-function handleBackdropClick(event: MouseEvent): void {
-  if (event.target === dialogRef.value) {
-    emit("close");
-  }
-}
 </script>
 
 <template>
@@ -77,7 +71,6 @@ function handleBackdropClick(event: MouseEvent): void {
     class="app-dialog"
     :aria-labelledby="titleId"
     @cancel.prevent="handleCancel"
-    @click="handleBackdropClick"
   >
     <div class="app-dialog-panel">
       <div class="app-dialog-header">

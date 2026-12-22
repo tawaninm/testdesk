@@ -3,23 +3,32 @@
 Six screens. Every screen works at 375, 768 and 1280 px. Tokens come from `design/tokens.json`; names in `code` below are token paths.
 
 ## Visual direction
-- A work tool people sit in for an hour: light neutral surface, dense tables, one accent (`color.accent`, blue) for primary actions and focus.
-- Result and status colours always come with a text label and an icon shape, never colour alone.
-- Type: one sans family (`font.sans`, Inter with system fallback) and a mono (`font.mono`) for ids and step numbers.
+Direction "Line", chosen by Tawan on 2026-12-22 from three playable prototypes: a run is a route, a case is a station.
+- A navy band (`color.band`) carries the shell, the page title and the result strip. Work happens below it on white panels over a light cool neutral, in dense tables.
+- The result strip is the signature: one station per case, joined by a line. It fills as results are set and comes back on the runs list and the dashboard. Built once in `web/src/run/` (`RunStrip`, `ResultMark`, `ResultButtons`, `results.ts`); every screen reuses it.
+- Each result has its own shape as well as colour and a text label: circle with tick = passed, diamond with cross = failed, square with two bars = blocked, short bar with arrows = skipped, empty ring = untested. Never colour alone.
+- Yellow (`color.here`) only means "you are here": the current case, the current page in the nav. Not for buttons, warnings or decoration.
+- Actions are navy (`color.accent`), white on the band. The focus ring is blue on light surfaces and white on the band (blue on navy is 2.88:1).
+- Type: one family with Thai and Latin (`font.sans`, Bai Jamjuree, self-hosted). Ids and counts use tabular figures.
+- Motion only answers an action: 140 ms on a result, and one play-back of the strip when a run is finished. Both off with reduced motion.
 
 Patterns not to use: cream or beige background, gradient hero blocks, glassmorphism, italic words inside headings, "01 / 02 / 03" section labels, pill-shaped primary buttons, emoji in headings or buttons, card grids where a table fits, decorative illustrations, centred marketing layout on app screens.
 
 ## Layout shell (all screens after login)
 - Top bar: product name, project switcher (select), user menu (log out).
-- Left nav at >= 1024 px (Dashboard, Test cases, Runs, Bugs, Members); at < 1024 px the nav becomes a row of links under the top bar that scrolls sideways inside its own box, never the page.
-- Main area max width 1200 px, padding `space.6` desktop, `space.4` mobile.
+- Nav in the band under the top bar (Dashboard, Test cases, Runs, Bugs, Members), at every width; on a narrow phone it scrolls sideways inside its own box, never the page.
+- Every screen starts with `PageHeader` (title, actions on the right, the strip below when the screen has one), then a `.page-body`.
+- Content max width 1200 px, side padding `space.8` desktop, `space.4` mobile.
+- After a failed submit the cursor goes to the first field with an error. After an action removes the button that had focus, focus goes to the page title. A click outside a dialog with fields does not close it.
+- On mobile, buttons and fields are at least 44 px high (`control-height.touch`); nothing clickable is under 24 px.
 - Tables at < 768 px turn into stacked rows (label: value), not a sideways-scrolling table.
 
 ## Screen: login
 Route: `/login`. Tabs "Log in" and "Sign up" (real `<button role="tab">`).
 - Fields: email, password (sign up adds display name). Labels above fields, error text under the field, linked by `aria-describedby`.
 - Wrong email or password: one message "Email or password is wrong" in an `aria-live="polite"` region; do not say which one.
-- Demo hint under the form: the two demo accounts (from seed data).
+- Demo hint under the form: the two demo accounts (from seed data, ticket F6).
+- Beside the form (below it on mobile): "Try a test run", six cases that test this login page itself, so a visitor can use the result keys before having an account. Nothing is sent to the API. Pass rate follows the API rule (skipped not counted, blocked counted). The shortcuts work only while focus is inside this panel (WCAG 2.1.4).
 States: idle, submitting (button disabled + spinner text "Logging in"), error, rate limited ("Too many tries, wait 1 minute").
 API: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/auth/me` (on app load, redirect to `/projects` if logged in).
 
@@ -32,7 +41,7 @@ API: `GET /api/projects`, `POST /api/projects`, `GET /api/projects/{projectId}`,
 
 ## Screen: cases
 Route: `/projects/{projectId}/cases`, `/projects/{projectId}/cases/new`, `/projects/{projectId}/cases/{caseId}`.
-- Table: id (mono), title, priority, tags, updated. Search box (title), tag filter (select), pagination 50 per page.
+- Table: id, title, priority, tags, updated. Search box (title), tag filter (select), pagination 50 per page.
 - Checkbox per row + "Start run with selected" (goes to run creation with the ids).
 - Editor: title, preconditions (textarea), steps (ordered list: add, remove, move up/down with buttons, each step has action + expected), expected result, priority (select), tags (comma separated). Save, Cancel, Delete (confirm `<dialog>`; soft delete, message says it can be restored for 30 days).
 - "Export CSV" button downloads the filtered list.
@@ -44,7 +53,7 @@ API: `GET /api/projects/{projectId}/cases`, `POST /api/projects/{projectId}/case
 Route: `/projects/{projectId}/runs`, `/projects/{projectId}/runs/new`, `/projects/{projectId}/runs/{runId}`.
 - Runs list: name, type, status (open/closed), progress bar with counts (pass/fail/blocked/skipped/untested as text too), created by, date.
 - New run: name, type (radio: regression, smoke, UAT), selected cases (prefilled from the cases screen, can add more by search).
-- Run detail: left list of run cases with result label; right panel shows the selected case's copy (preconditions, steps, expected) and result buttons Pass / Fail / Blocked / Skip plus a note. Keyboard: arrow keys move between cases, P/F/B/S set the result (shortcuts listed on screen, and every action also has a button). On mobile the panel opens below the list.
+- Run detail: left list of run cases with result label; right panel shows the selected case's copy (preconditions, steps, expected) and result buttons Pass / Fail / Blocked / Skip plus a note. Keyboard: arrow keys move between cases, P/F/B/S set the result, U undoes (shortcuts listed on screen, can be turned off, and every action also has a button). A result moves on to the next untested case; Fail stays for the note. "Fails here" on a step starts the note with that step. On mobile the panel opens below the list.
 - After "Fail": button "Create bug" opens the bug form prefilled.
 - "Close run" (confirm dialog). Closed run: result buttons hidden, banner "This run is closed".
 - "Export CSV" for the run's results.

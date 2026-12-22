@@ -15,6 +15,7 @@
     "start:local": "node scripts/local-server.ts"
   },
   "dependencies": {
+    "@fontsource/bai-jamjuree": "5.3.1",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "argon2": "0.45.3",

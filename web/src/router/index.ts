@@ -143,7 +143,7 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const title = to.meta.title;
-  document.title = title ? `${title} — testdesk` : "testdesk";
+  document.title = title ? `${title} | testdesk` : "testdesk";
 
   const toast = useToastStore();
   if (toast.tone === "error") {

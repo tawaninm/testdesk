@@ -2,7 +2,10 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { ApiError, formatRateLimitMessage, isTransientError } from "../api/client.ts";
+import BrandMark from "../components/BrandMark.vue";
+import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import SampleRun from "../run/SampleRun.vue";
 import { useAuthStore } from "../stores/auth.ts";
 
 type AuthMode = "login" | "signup";
@@ -35,7 +38,7 @@ function setMode(next: AuthMode, focusTab = false): void {
     formAlert.value = "";
     loginFieldErrors.value = {};
     signupFieldErrors.value = {};
-    document.title = next === "login" ? "Log in — testdesk" : "Sign up — testdesk";
+    document.title = next === "login" ? "Log in | testdesk" : "Sign up | testdesk";
   }
   if (focusTab) {
     (next === "login" ? loginTabRef.value : signupTabRef.value)?.focus();
@@ -63,8 +66,9 @@ function validateEmail(value: string): string | undefined {
   return undefined;
 }
 
-async function handleLogin(): Promise<void> {
+async function handleLogin(event: Event): Promise<void> {
   if (inFlight) return;
+  const form = event.currentTarget;
   formAlert.value = "";
   const errors: { email?: string; password?: string } = {};
 
@@ -78,7 +82,7 @@ async function handleLogin(): Promise<void> {
   }
 
   loginFieldErrors.value = errors;
-  if (Object.keys(errors).length > 0) return;
+  if (Object.keys(errors).length > 0) return focusFirstInvalid(form);
 
   inFlight = true;
   submitting.value = true;
@@ -110,11 +114,13 @@ async function handleLogin(): Promise<void> {
   } finally {
     inFlight = false;
     submitting.value = false;
+    void focusFirstInvalid(form);
   }
 }
 
-async function handleSignup(): Promise<void> {
+async function handleSignup(event: Event): Promise<void> {
   if (inFlight) return;
+  const form = event.currentTarget;
   formAlert.value = "";
   const errors: { displayName?: string; email?: string; password?: string } = {};
 
@@ -137,7 +143,7 @@ async function handleSignup(): Promise<void> {
   }
 
   signupFieldErrors.value = errors;
-  if (Object.keys(errors).length > 0) return;
+  if (Object.keys(errors).length > 0) return focusFirstInvalid(form);
 
   inFlight = true;
   submitting.value = true;
@@ -173,16 +179,18 @@ async function handleSignup(): Promise<void> {
   } finally {
     inFlight = false;
     submitting.value = false;
+    void focusFirstInvalid(form);
   }
 }
 </script>
 
 <template>
   <main class="auth-page">
-    <section class="auth-card surface-card">
+    <div class="auth-brand on-band"><BrandMark /></div>
+    <section class="auth-card" aria-labelledby="auth-title">
       <div class="auth-header">
-        <h1>testdesk</h1>
-        <p class="muted">Test cases, test runs and bug reports for QA teams.</p>
+        <h1 id="auth-title">Write test cases, run them, report what broke</h1>
+        <p class="muted">A test desk for small QA teams.</p>
       </div>
 
       <div class="tab-list" role="tablist" aria-label="Account access">
@@ -330,25 +338,48 @@ async function handleSignup(): Promise<void> {
         </form>
       </div>
     </section>
+    <SampleRun class="auth-sample" />
   </main>
 </template>
 
 <style scoped>
 .auth-page {
   min-height: 100vh;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: var(--space-8) var(--space-4);
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  background-color: var(--color-surface);
+}
+
+.auth-brand {
+  padding: var(--space-4) var(--page-gutter);
 }
 
 .auth-card {
-  width: 100%;
-  max-width: calc(var(--space-10) * 11);
-  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  padding: var(--space-8) var(--page-gutter) var(--space-10);
+}
+
+.auth-sample {
+  padding: var(--space-8) var(--page-gutter) var(--space-10);
+}
+
+/* Form on the left, the sample run beside it; the band runs along the top and down the right */
+@media (min-width: 1024px) {
+  .auth-page {
+    grid-template: auto 1fr / minmax(400px, 2fr) 3fr;
+  }
+
+  .auth-brand { grid-column: 1 / -1; }
+
+  .auth-card,
+  .auth-sample {
+    padding: var(--space-10) clamp(var(--space-8), 5vw, calc(var(--space-10) * 2));
+  }
+
+  .auth-card > *,
+  .auth-sample > :deep(*) { max-width: 720px; }
 }
 
 .auth-header {
@@ -385,8 +416,9 @@ async function handleSignup(): Promise<void> {
   font-weight: var(--font-weight-semibold);
 }
 
-.form-alert-region {
-  min-height: 0;
+/* Always in the page so messages are announced; takes no room while empty */
+.form-alert-region:not(:has(p)) {
+  margin-bottom: calc(-1 * var(--space-5));
 }
 
 .form-alert {

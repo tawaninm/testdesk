@@ -5,7 +5,9 @@ import { ApiError, type ProjectSummary } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
+import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 
@@ -57,8 +59,9 @@ function focusNameInput(): void {
   nameInputRef.value?.focus();
 }
 
-async function handleCreate(): Promise<void> {
+async function handleCreate(event: Event): Promise<void> {
   if (createInFlight) return;
+  const form = event.currentTarget;
   dialogAlert.value = "";
   nameError.value = undefined;
   descriptionError.value = undefined;
@@ -76,7 +79,7 @@ async function handleCreate(): Promise<void> {
     descriptionError.value = "Description must be at most 1000 characters";
   }
 
-  if (nameError.value || descriptionError.value) return;
+  if (nameError.value || descriptionError.value) return focusFirstInvalid(form);
 
   createInFlight = true;
   creating.value = true;
@@ -93,6 +96,7 @@ async function handleCreate(): Promise<void> {
       if (err.status === 400 && Object.keys(err.fields).length > 0) {
         nameError.value = err.fields.name;
         descriptionError.value = err.fields.description;
+        void focusFirstInvalid(form);
       } else {
         dialogAlert.value = "Could not create project. Please try again.";
       }
@@ -107,12 +111,12 @@ async function handleCreate(): Promise<void> {
 </script>
 
 <template>
-  <section class="projects-page">
-    <div class="page-header">
-      <h1>Projects</h1>
+  <PageHeader title="Projects">
+    <template #actions>
       <button type="button" class="btn btn-primary" @click="openDialog">New project</button>
-    </div>
-
+    </template>
+  </PageHeader>
+  <div class="page-body">
     <AsyncState
       :loading="projectsStore.listLoading && !projectsStore.listLoaded"
       :error="projectsStore.listError"
@@ -183,11 +187,14 @@ async function handleCreate(): Promise<void> {
         </div>
       </form>
     </AppDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
 .project-link {
+  display: block;
+  width: fit-content;
+  padding: calc(var(--space-1) / 2) 0;
   font-weight: var(--font-weight-medium);
 }
 
@@ -197,8 +204,9 @@ async function handleCreate(): Promise<void> {
   gap: var(--space-4);
 }
 
-.dialog-alert-region {
-  min-height: 0;
+/* Always in the page so messages are announced; takes no room while empty */
+.dialog-alert-region:not(:has(p)) {
+  margin-bottom: calc(-1 * var(--space-4));
 }
 
 .dialog-alert {

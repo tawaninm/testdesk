@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from "vue";
 import { RouterLink, RouterView, useRoute } from "vue-router";
+import PageHeader from "../components/PageHeader.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 
@@ -25,39 +26,31 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AsyncState
-    v-if="projectsStore.currentProjectStatus === 'loading' || projectsStore.currentProjectStatus === 'idle'"
-    :loading="true"
-    :error="null"
-    :empty="false"
-  />
+  <template v-if="projectsStore.currentProjectStatus === 'loading' || projectsStore.currentProjectStatus === 'idle'">
+    <PageHeader :title="route.meta.heading ?? route.meta.title ?? ''" />
+    <div class="page-body"><AsyncState :loading="true" :error="null" :empty="false" /></div>
+  </template>
 
-  <section
-    v-else-if="projectsStore.currentProjectStatus === 'not_found'"
-    class="surface-card not-found-card"
-  >
-    <h1>Project not found</h1>
-    <p class="muted">This project does not exist or you do not have access to it.</p>
-    <RouterLink to="/projects" class="btn">Back to projects</RouterLink>
-  </section>
+  <template v-else-if="projectsStore.currentProjectStatus === 'not_found'">
+    <PageHeader title="Project not found" />
+    <div class="page-body">
+      <p>This project does not exist, or you are not a member of it. Ask its owner to add you.</p>
+      <RouterLink to="/projects" class="btn">Back to projects</RouterLink>
+    </div>
+  </template>
 
-  <AsyncState
-    v-else-if="projectsStore.currentProjectStatus === 'error'"
-    :loading="false"
-    :error="projectsStore.currentProjectError"
-    :empty="false"
-    @retry="load"
-  />
+  <template v-else-if="projectsStore.currentProjectStatus === 'error'">
+    <PageHeader :title="route.meta.heading ?? route.meta.title ?? ''" />
+    <div class="page-body">
+      <AsyncState :loading="false" :error="projectsStore.currentProjectError" :empty="false" @retry="load" />
+    </div>
+  </template>
 
   <RouterView v-else />
 </template>
 
 <style scoped>
-.not-found-card {
-  padding: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
+.btn {
+  margin-top: var(--space-4);
 }
 </style>

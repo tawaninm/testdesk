@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import BrandMark from "../components/BrandMark.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
@@ -95,10 +96,10 @@ async function handleLogout(): Promise<void> {
 
 <template>
   <div class="app-shell">
-    <header class="app-header">
+    <header class="app-header on-band">
       <div class="header-inner">
         <div class="header-left">
-          <RouterLink to="/projects" class="app-brand">testdesk</RouterLink>
+          <RouterLink to="/projects" class="app-brand"><BrandMark /></RouterLink>
           <div class="switcher">
             <label class="switcher-label" for="project-switcher">Project</label>
             <select
@@ -115,14 +116,11 @@ async function handleLogout(): Promise<void> {
 
         <div class="header-right">
           <span class="user-name wrap-anywhere">{{ auth.user?.displayName }}</span>
-          <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">
+          <button type="button" class="btn btn-sm log-out" :disabled="loggingOut" @click="handleLogout">
             Log out
           </button>
         </div>
       </div>
-    </header>
-
-    <div class="shell-body" :class="{ 'has-nav': showProjectNav }">
       <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
         <ul class="nav-list">
           <li v-for="item in navItems" :key="item.to" class="nav-item">
@@ -139,13 +137,10 @@ async function handleLogout(): Promise<void> {
           </li>
         </ul>
       </nav>
-
-      <main class="app-main">
-        <div class="main-inner">
-          <RouterView />
-        </div>
-      </main>
-    </div>
+    </header>
+    <main class="app-main">
+      <RouterView />
+    </main>
   </div>
 </template>
 
@@ -156,44 +151,32 @@ async function handleLogout(): Promise<void> {
   flex-direction: column;
 }
 
-.app-header {
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-}
-
 .header-inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  min-width: 0;
+  gap: var(--space-3) var(--space-6);
+  max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+  margin: 0 auto;
+  padding: var(--space-3) var(--page-gutter);
 }
 
 .header-left {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-3) var(--space-6);
   min-width: 0;
   flex: 1 1 auto;
 }
 
 .app-brand {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text);
-  text-decoration: none;
-  white-space: nowrap;
-  padding: var(--space-1) 0;
-  min-height: var(--control-height-sm);
   display: inline-flex;
   align-items: center;
-}
-
-.app-brand:hover {
-  color: var(--color-accent);
+  min-height: var(--control-height-sm);
+  color: inherit;
+  text-decoration: none;
 }
 
 .switcher {
@@ -201,25 +184,18 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  flex: 1 1 auto;
-  max-width: 100%;
+  flex: 0 1 calc(var(--space-10) * 8);
 }
 
 .switcher-label {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
+  color: var(--color-band-text-muted);
 }
 
 .switcher-select {
-  min-height: var(--control-height-sm);
-  min-width: 0;
-  width: 100%;
-  max-width: calc(var(--space-10) * 6);
-  overflow: hidden;
   text-overflow: ellipsis;
+  border-color: var(--color-band-border);
+  background-color: var(--color-band-surface);
+  color: var(--color-band-text);
 }
 
 .header-right {
@@ -227,110 +203,74 @@ async function handleLogout(): Promise<void> {
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  max-width: 100%;
 }
 
 .user-name {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
   max-width: calc(var(--space-10) * 4);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-band-text-muted);
 }
 
-.shell-body {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.log-out {
+  border-color: var(--color-band-border);
+  background: none;
+  color: inherit;
+}
+
+.log-out:hover:not(:disabled) {
+  background-color: var(--color-band-text);
+  color: var(--color-band-surface);
 }
 
 .project-nav {
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
-  max-width: 100%;
 }
 
 .nav-list {
-  list-style: none;
-  padding: var(--space-2) var(--space-4);
   display: flex;
-  flex-direction: row;
-  gap: var(--space-1);
-}
-
-.nav-item {
-  flex-shrink: 0;
+  gap: var(--space-5);
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  padding: 0 max(var(--page-gutter), calc((100vw - var(--page-width)) / 2));
+  list-style: none;
 }
 
 .nav-link {
   display: inline-flex;
   align-items: center;
-  min-height: var(--control-height-sm);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  min-height: var(--control-height-touch);
+  color: var(--color-band-text-muted);
   text-decoration: none;
-  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
-.nav-link:hover {
-  background-color: var(--color-surface-muted);
-  color: var(--color-text);
+.nav-link:focus-visible {
+  outline-offset: -3px;
 }
 
+.nav-link:hover {
+  color: var(--color-band-text);
+}
+
+/* Yellow marks where you are, here and on the result strip */
 .nav-link[aria-current="page"] {
-  background-color: var(--color-surface-muted);
-  color: var(--color-accent);
+  color: var(--color-band-text);
   font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 -3px 0 var(--color-here);
 }
 
 .app-main {
   flex: 1 1 auto;
   min-width: 0;
-  padding: var(--space-4);
 }
 
-.main-inner {
-  width: 100%;
-  max-width: calc(var(--space-10) * 30);
-  margin: 0 auto;
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .header-inner {
-    padding: var(--space-3) var(--space-6);
-  }
-
-  .shell-body.has-nav {
-    display: grid;
-    grid-template-columns: calc(var(--space-10) * 5) minmax(0, 1fr);
-    align-items: stretch;
-  }
-
-  .project-nav {
-    border-bottom: 0;
-    border-right: 1px solid var(--color-border);
-    overflow-x: visible;
-  }
-
-  .nav-list {
-    flex-direction: column;
-    padding: var(--space-4) var(--space-3);
-    gap: var(--space-1);
-  }
-
-  .nav-link {
-    width: 100%;
-  }
-
-  .app-main {
-    padding: var(--space-6);
-  }
+@media (width < 768px) {
+  .header-left { display: contents; }
+  .nav-list { gap: var(--space-4); }
+  .switcher { order: 3; flex: 1 1 100%; }
+  .switcher-select { min-height: var(--control-height-touch); }
 }
 </style>

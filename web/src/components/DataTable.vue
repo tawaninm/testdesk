@@ -139,6 +139,11 @@ defineProps<{
     text-align: left;
   }
 
+  /* Block, so the label lines up with the first line of a long value */
+  .cell-value {
+    display: block;
+  }
+
   .data-table tbody td::before {
     content: attr(data-label) ":";
     color: var(--color-text-muted);

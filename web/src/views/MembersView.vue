@@ -4,7 +4,9 @@ import { useRouter } from "vue-router";
 import { api, ApiError, type Member } from "../api/client.ts";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
+import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import PageHeader from "../components/PageHeader.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
@@ -23,6 +25,7 @@ const loadError = ref<string | null>(null);
 const email = ref("");
 const emailError = ref<string | undefined>(undefined);
 const adding = ref(false);
+const pageHeader = ref<InstanceType<typeof PageHeader> | null>(null);
 const removingId = ref<string | null>(null);
 
 let loadToken = 0;
@@ -72,18 +75,19 @@ watch(projectId, () => {
   void fetchMembers();
 }, { immediate: true });
 
-async function handleAddMember(): Promise<void> {
+async function handleAddMember(event: Event): Promise<void> {
   if (addInFlight || !projectId.value) return;
+  const form = event.currentTarget;
   emailError.value = undefined;
 
   const trimmed = email.value.trim();
   if (!trimmed) {
     emailError.value = "Email is required";
-    return;
+    return focusFirstInvalid(form);
   }
   if (trimmed.length > 254 || !EMAIL_RE.test(trimmed)) {
     emailError.value = "Enter a valid email address";
-    return;
+    return focusFirstInvalid(form);
   }
 
   addInFlight = true;
@@ -111,6 +115,7 @@ async function handleAddMember(): Promise<void> {
   } finally {
     addInFlight = false;
     adding.value = false;
+    void focusFirstInvalid(form);
   }
 }
 
@@ -130,6 +135,7 @@ async function handleRemove(member: Member): Promise<void> {
     }
     members.value = members.value.filter((m) => m.userId !== member.userId);
     toast.announce(`Removed ${member.displayName}`);
+    pageHeader.value?.focus(); // the button that had focus is gone with its row
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 401) return;
@@ -149,11 +155,8 @@ async function handleRemove(member: Member): Promise<void> {
 </script>
 
 <template>
-  <section class="members-page">
-    <div class="page-header">
-      <h1>Members</h1>
-    </div>
-
+  <PageHeader ref="pageHeader" title="Members" />
+  <div class="page-body members-page">
     <form
       v-if="isOwner"
       novalidate
@@ -209,7 +212,7 @@ async function handleRemove(member: Member): Promise<void> {
         </template>
       </DataTable>
     </AsyncState>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -217,10 +220,6 @@ async function handleRemove(member: Member): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-}
-
-.members-page .page-header {
-  margin-bottom: 0;
 }
 
 .add-member-form {
@@ -231,7 +230,7 @@ async function handleRemove(member: Member): Promise<void> {
 }
 
 .add-member-field {
-  flex: 1 1 auto;
+  flex: 0 1 calc(var(--space-10) * 12);
   min-width: 0;
 }
 
@@ -247,7 +246,7 @@ async function handleRemove(member: Member): Promise<void> {
   }
 
   .add-member-action {
-    padding-top: calc(var(--space-5) + var(--space-1));
+    padding-top: calc(1lh + var(--space-1)); /* level with the input, below its label */
     flex-shrink: 0;
   }
 }

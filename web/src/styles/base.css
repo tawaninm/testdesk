@@ -5,6 +5,9 @@
 }
 
 html {
+  --page-width: 1200px;
+  --page-gutter: var(--space-4);
+  accent-color: var(--color-accent);
   font-family: var(--font-sans);
   font-size: var(--font-size-sm);
   line-height: var(--font-line-height-normal);
@@ -27,6 +30,13 @@ p,
 ul,
 ol {
   margin: 0;
+  padding: 0;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 h1 {
@@ -64,6 +74,16 @@ textarea {
   outline-offset: calc(var(--space-1) / 2);
 }
 
+/* Headings only receive focus from code, to keep the reading position; they are not controls */
+:is(h1, h2, h3)[tabindex="-1"]:focus {
+  outline: none;
+}
+
+::selection {
+  background-color: var(--color-text);
+  color: var(--color-surface);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -76,8 +96,9 @@ textarea {
   border: 0;
 }
 
-.mono {
-  font-family: var(--font-mono);
+.id {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .muted {
@@ -99,6 +120,7 @@ textarea {
   font-weight: var(--font-weight-medium);
   line-height: var(--font-line-height-tight);
   cursor: pointer;
+  text-decoration: none;
   white-space: nowrap;
 }
 
@@ -137,6 +159,61 @@ textarea {
   background-color: var(--color-surface-muted);
 }
 
+/* The navy band: shell, page titles and the result strip. White cards inside it go back to the page colours. */
+.on-band {
+  background-color: var(--color-band-surface);
+  color: var(--color-band-text);
+}
+
+.on-band .muted {
+  color: var(--color-band-text-muted);
+}
+
+.on-band :focus-visible {
+  outline: var(--focus-ring-band);
+}
+
+.on-band .btn-primary {
+  border-color: var(--color-band-text);
+  background-color: var(--color-band-text);
+  color: var(--color-band-surface);
+}
+
+.on-band .btn-primary:hover:not(:disabled) {
+  border-color: var(--color-band-text-muted);
+  background-color: var(--color-band-text-muted);
+}
+
+.on-band .surface-card {
+  color: var(--color-text);
+}
+
+.on-band .surface-card .muted {
+  color: var(--color-text-muted);
+}
+
+.on-band .surface-card :focus-visible {
+  outline: var(--focus-ring);
+}
+
+.on-band .surface-card .btn-primary {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.page-body {
+  max-width: calc(var(--page-width) + 2 * var(--page-gutter));
+  margin: 0 auto;
+  padding: var(--space-6) var(--page-gutter) var(--space-10);
+}
+
+@media (min-width: 768px) {
+  html {
+    --page-gutter: var(--space-8);
+  }
+}
+
 .input,
 .select,
 .textarea {
@@ -168,19 +245,18 @@ textarea {
   border-color: var(--color-danger);
 }
 
+@media (width < 768px) {
+  .btn:not(.btn-sm),
+  .input,
+  .select {
+    min-height: var(--control-height-touch);
+  }
+}
+
 .surface-card {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-}
-
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
 }
 
 .wrap-anywhere {
