@@ -8,17 +8,24 @@
     python scripts/verify.py slice auth bugStatus ...
                                         the same checks, and every test in the named files passes (one code ticket)
     python scripts/verify.py api        the same checks, and every test passes (S5)
-    python scripts/verify.py e2e|all|prod   added in tickets S6-S8
+    python scripts/verify.py e2e [auth projects ...]
+                                        the same checks, the web build, and every Cypress spec (or the named ones)
+                                        passes against the app on a throwaway database (S6)
+    python scripts/verify.py all|prod   added in tickets S7-S8
 
 Based on the web-build-workflow template (pilot-shortlink). Uses npm, not pnpm.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,8 +174,64 @@ def green(files: list[str] | None) -> None:
     print(f"api: {report['numPassedTests']} tests pass")
 
 
+APP_URL = "http://localhost:4173"
+E2E_WORKERS = 3
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def app_is_up() -> bool:
+    try:
+        with urllib.request.urlopen(f"{APP_URL}/api/health", timeout=2) as res:
+            return res.status == 200
+    except OSError:
+        return False
+
+
+def cypress(spec: Path) -> tuple[str, int, int, str]:
+    env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
+    res = subprocess.run([shutil.which("npx") or "npx", "cypress", "run", "--spec", spec.relative_to(ROOT).as_posix()],
+                         cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    out = ANSI.sub("", res.stdout + res.stderr)
+    counts = {k: int(m.group(1)) if (m := re.search(rf"{k}:\s+(\d+)", out)) else 0 for k in ("Passing", "Failing")}
+    # A crash before the first test exits non-zero with no counts; a pass needs exit 0 and at least one test
+    failed = counts["Failing"] or (1 if res.returncode or not counts["Passing"] else 0)
+    return spec.name, counts["Passing"], failed, out
+
+
+def e2e() -> None:
+    specs = sorted((ROOT / "cypress/e2e").glob("*.cy.ts"))
+    if names := sys.argv[2:]:
+        specs = [s for s in specs if s.name.removesuffix(".cy.ts") in names]
+        if len(specs) != len(names):
+            fail(f"some of {names} have no cypress/e2e/<name>.cy.ts")
+    static_checks()
+    run("web build", [*NPM, "run", "build"])
+    if app_is_up():
+        fail(f"something already runs on {APP_URL}; stop it first, or the tests would check the wrong build")
+    server = subprocess.Popen([shutil.which("node") or "node", "scripts/local-server.ts"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while not app_is_up():
+            if server.poll() is not None or time.monotonic() > deadline:
+                fail("scripts/local-server.ts did not start")
+            time.sleep(0.5)
+        print(f"\n== cypress: {', '.join(s.name for s in specs)}", flush=True)
+        with ThreadPoolExecutor(E2E_WORKERS) as pool:
+            results = list(pool.map(cypress, specs))
+    finally:
+        server.terminate()
+        server.wait()
+    for name, passed, failed, out in results:
+        if failed:
+            print(f"\n---- {name}\n{out[-12000:]}")
+        print(f"{name}: {passed} pass, {failed} fail")
+    if any(failed for _, _, failed, _ in results):
+        fail("e2e")
+    print(f"e2e: {sum(r[1] for r in results)} tests pass in {len(results)} specs")
+
+
 if __name__ == "__main__":
-    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api}
+    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "e2e": e2e}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
     targets[sys.argv[1]]()

@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["server", "shared", "api", "vitest.config.ts", "eslint.config.js"]
+  "include": ["server", "shared", "api", "scripts", "vitest.config.ts", "eslint.config.js"]
 }

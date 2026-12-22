@@ -1,0 +1,98 @@
+// Shared by the e2e specs. Elements are found the way a user finds them: by label, button text, role.
+// Every test signs up its own user with a random email, so specs never depend on each other's data.
+import type { components } from "../../shared/api.ts";
+
+export type S = components["schemas"];
+export const PASSWORD = "correct horse battery";
+export const WIDTHS = [375, 768, 1280] as const;
+export const uniqueEmail = () => `u-${crypto.randomUUID()}@example.test`;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const exactly = (s: string) => new RegExp(`^\\s*${escapeRe(s)}\\s*$`);
+
+/** The input, select or textarea of a visible <label> with exactly this text. */
+export function field(label: string): Cypress.Chainable<JQuery<HTMLElement>> {
+  return cy
+    .contains("label:visible", exactly(label))
+    .should("have.attr", "for")
+    .then((id) => cy.get(`[id="${String(id)}"]`));
+}
+
+/** A visible button (not a tab) with exactly this text. */
+export function button(text: string): Cypress.Chainable<JQuery<HTMLElement>> {
+  return cy.contains('button:not([role="tab"]):visible', exactly(text));
+}
+
+/** The error text under a field: the field is marked invalid and points at the message. */
+export function expectFieldError(label: string, message: string | RegExp): void {
+  field(label)
+    .should("have.attr", "aria-invalid", "true")
+    .and("have.attr", "aria-describedby")
+    .then((ids) => {
+      const selector = String(ids).split(/\s+/).map((id) => `[id="${id}"]`).join(",");
+      cy.contains(selector, message).should("be.visible");
+    });
+}
+
+/** Text announced to screen readers without moving focus (toast, form error). */
+export function expectAnnounced(message: string | RegExp): void {
+  cy.contains('[aria-live="polite"]', message).should("be.visible");
+}
+
+export function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: object): Cypress.Chainable<T> {
+  return cy
+    .request<T>({
+      method,
+      url: `/api${path}`,
+      headers: { Origin: Cypress.config("baseUrl") ?? "" },
+      ...(body ? { body } : {}),
+    })
+    .then((res) => res.body) as unknown as Cypress.Chainable<T>;
+}
+
+/** Signs up through the API; the browser is logged in as this user afterwards. */
+export function signup(displayName = "Tester"): Cypress.Chainable<S["User"]> {
+  return api<S["User"]>("POST", "/auth/signup", { email: uniqueEmail(), password: PASSWORD, displayName });
+}
+
+export function login(email: string): Cypress.Chainable<S["User"]> {
+  return api<S["User"]>("POST", "/auth/login", { email, password: PASSWORD });
+}
+
+export function newProject(name = "Checkout"): Cypress.Chainable<S["Project"]> {
+  return api<S["Project"]>("POST", "/projects", { name });
+}
+
+export function expectNoSidewaysScroll(): void {
+  cy.document().should((doc) => {
+    const { scrollWidth, clientWidth } = doc.documentElement;
+    expect(scrollWidth, `page scrollWidth at ${clientWidth}px`).to.be.at.most(clientWidth);
+  });
+}
+
+interface AxeWindow {
+  axe: { run(doc: Document): Promise<{ violations: { id: string; impact: string | null; nodes: { target: unknown[] }[] }[] }> };
+}
+
+/** axe-core on the page as it is now; serious and critical findings fail the test (AC9). */
+export function expectNoA11yIssues(): void {
+  cy.task<string>("axeSource", null, { log: false }).then((source) => {
+    cy.window({ log: false }).then(async (win) => {
+      (win as unknown as { eval(code: string): void }).eval(source);
+      const { violations } = await (win as unknown as AxeWindow).axe.run(win.document);
+      const bad = violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+      expect(bad, "serious or critical axe findings").to.deep.equal([]);
+    });
+  });
+}
+
+/** Runs the layout and axe checks at 375, 768 and 1280 px on the page as it is now. */
+export function checkEveryWidth(): void {
+  for (const width of WIDTHS) {
+    cy.viewport(width, 800);
+    expectNoSidewaysScroll();
+    expectNoA11yIssues();
+  }
+}
