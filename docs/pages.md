@@ -41,9 +41,9 @@ API: `GET /api/projects`, `POST /api/projects`, `GET /api/projects/{projectId}`,
 
 ## Screen: cases
 Route: `/projects/{projectId}/cases`, `/projects/{projectId}/cases/new`, `/projects/{projectId}/cases/{caseId}`.
-- Table: id, title, priority, tags, updated. Search box (title), tag filter (select), pagination 50 per page.
-- Checkbox per row + "Start run with selected" (goes to run creation with the ids).
-- Editor: title, preconditions (textarea), steps (ordered list: add, remove, move up/down with buttons, each step has action + expected), expected result, priority (select), tags (comma separated). Save, Cancel, Delete (confirm `<dialog>`; soft delete, message says it can be restored for 30 days).
+- Table: id, title, priority, tags, updated. Search box (title) and "Tag" (text input with suggestions from the cases on screen; the API has no tag list). Both are kept in the URL, so Back returns to the same list. Pagination 50 per page.
+- Checkbox per row + "Start run with N selected" (goes to `runs/new?cases=<ids>`). The selection covers the page on screen and is cleared when the list changes.
+- Editor: title, preconditions (textarea), steps (ordered list: add, remove, move up/down with buttons, each step has action + expected), expected result, priority (select), tags (comma separated). Save, Cancel, Delete (confirm `<dialog>`; soft delete, message says it can be restored for 30 days). A new case opens its own page after saving; saving again stays there. Leaving with unsaved changes asks first ("Keep editing" / "Discard").
 - "Export CSV" button downloads the filtered list.
 - Duplicate title: allowed, shows a warning under the field "Another case has this title".
 States: empty, loading, error, saving, saved (toast in `aria-live` region), validation errors per field.
