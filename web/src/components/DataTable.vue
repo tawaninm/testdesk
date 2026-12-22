@@ -3,6 +3,7 @@ export interface DataTableColumn<Row = unknown> {
   key: string;
   label: string;
   align?: "left" | "right";
+  narrow?: boolean;
   value?: (row: Row) => string;
 }
 
@@ -25,9 +26,11 @@ defineProps<{
             :key="col.key"
             scope="col"
             role="columnheader"
-            :class="{ 'is-right': col.align === 'right' }"
+            :class="{ 'is-right': col.align === 'right', 'is-narrow': col.narrow }"
           >
-            {{ col.label }}
+            <slot :name="`header-${col.key}`" :column="col">
+              {{ col.label }}
+            </slot>
           </th>
         </tr>
       </thead>
@@ -38,7 +41,7 @@ defineProps<{
             :key="col.key"
             role="cell"
             :data-label="col.label"
-            :class="{ 'is-right': col.align === 'right' }"
+            :class="{ 'is-right': col.align === 'right', 'is-narrow': col.narrow }"
           >
             <span class="cell-value wrap-anywhere">
               <slot :name="`cell-${col.key}`" :row="row">
@@ -86,6 +89,11 @@ defineProps<{
 
 .data-table .is-right {
   text-align: right;
+}
+
+.data-table .is-narrow {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .cell-value {
@@ -137,6 +145,11 @@ defineProps<{
 
   .data-table tbody td.is-right {
     text-align: left;
+  }
+
+  .data-table tbody td.is-narrow {
+    width: auto;
+    white-space: normal;
   }
 
   /* Block, so the label lines up with the first line of a long value */

@@ -44,4 +44,11 @@ defineExpose({ focus });
 }
 
 h1 { min-width: 0; }
+
+.page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 </style>

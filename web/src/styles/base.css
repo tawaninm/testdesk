@@ -184,6 +184,17 @@ textarea {
   background-color: var(--color-band-text-muted);
 }
 
+.on-band .btn-band {
+  border-color: var(--color-band-border);
+  background-color: transparent;
+  color: var(--color-band-text);
+}
+
+.on-band .btn-band:hover:not(:disabled) {
+  background-color: var(--color-band-text);
+  color: var(--color-band-surface);
+}
+
 .on-band .surface-card {
   color: var(--color-text);
 }

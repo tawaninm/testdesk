@@ -4,6 +4,8 @@ import ProjectShell from "../layouts/ProjectShell.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useToastStore } from "../stores/toast.ts";
 import LoginView from "../views/LoginView.vue";
+import CaseEditorView from "../views/CaseEditorView.vue";
+import CasesView from "../views/CasesView.vue";
 import MembersView from "../views/MembersView.vue";
 import NotFoundView from "../views/NotFoundView.vue";
 import PlaceholderView from "../views/PlaceholderView.vue";
@@ -55,19 +57,19 @@ export const router = createRouter({
             {
               path: "cases",
               name: "project-cases",
-              component: PlaceholderView,
+              component: CasesView,
               meta: { title: "Test cases", heading: "Test cases" },
             },
             {
               path: "cases/new",
               name: "project-case-new",
-              component: PlaceholderView,
+              component: CaseEditorView,
               meta: { title: "New test case", heading: "Test cases" },
             },
             {
               path: "cases/:caseId",
               name: "project-case-detail",
-              component: PlaceholderView,
+              component: CaseEditorView,
               meta: { title: "Test case", heading: "Test cases" },
             },
             {

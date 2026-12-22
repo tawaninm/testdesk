@@ -8,6 +8,24 @@ export type ProjectInput = components["schemas"]["ProjectInput"];
 export type ProjectSummary = components["schemas"]["ProjectSummary"];
 export type Member = components["schemas"]["Member"];
 export type AddMemberInput = operations["addMember"]["requestBody"]["content"]["application/json"];
+export type Priority = components["schemas"]["Priority"];
+export type Step = components["schemas"]["Step"];
+export type TestCase = components["schemas"]["TestCase"];
+export type TestCaseInput = components["schemas"]["TestCaseInput"];
+export type TestCasePatch = components["schemas"]["TestCasePatch"];
+export type ListCasesResponse =
+  operations["listCases"]["responses"]["200"]["content"]["application/json"];
+
+export interface ListCasesParams {
+  q?: string;
+  tag?: string;
+  page?: number;
+}
+
+export interface ExportCasesParams {
+  q?: string;
+  tag?: string;
+}
 
 type ErrorBody = components["schemas"]["Error"];
 
@@ -146,6 +164,15 @@ export function isTransientError(err: ApiError): boolean {
   return err.status === 0 || err.status === 503 || err.status >= 500;
 }
 
+export function buildCasesExportUrl(projectId: string, params: ExportCasesParams = {}): string {
+  const search = new URLSearchParams();
+  if (params.q) search.set("q", params.q);
+  if (params.tag) search.set("tag", params.tag);
+  const query = search.toString();
+  const base = `/api/projects/${encodeURIComponent(projectId)}/cases/export`;
+  return query ? `${base}?${query}` : base;
+}
+
 export const api = {
   me(): Promise<User> {
     return apiRequest<User>("GET", "/auth/me", { skipAuthRedirect: true });
@@ -182,4 +209,40 @@ export const api = {
       `/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
     );
   },
+  listCases(projectId: string, params: ListCasesParams = {}): Promise<ListCasesResponse> {
+    const search = new URLSearchParams();
+    if (params.q) search.set("q", params.q);
+    if (params.tag) search.set("tag", params.tag);
+    if (params.page !== undefined && params.page >= 1) {
+      search.set("page", String(params.page));
+    }
+    const query = search.toString();
+    const base = `/projects/${encodeURIComponent(projectId)}/cases`;
+    return apiRequest<ListCasesResponse>("GET", query ? `${base}?${query}` : base);
+  },
+  getCase(projectId: string, caseId: string): Promise<TestCase> {
+    return apiRequest<TestCase>(
+      "GET",
+      `/projects/${encodeURIComponent(projectId)}/cases/${encodeURIComponent(caseId)}`,
+    );
+  },
+  createCase(projectId: string, input: TestCaseInput): Promise<TestCase> {
+    return apiRequest<TestCase>("POST", `/projects/${encodeURIComponent(projectId)}/cases`, {
+      body: input,
+    });
+  },
+  updateCase(projectId: string, caseId: string, patch: TestCasePatch): Promise<TestCase> {
+    return apiRequest<TestCase>(
+      "PATCH",
+      `/projects/${encodeURIComponent(projectId)}/cases/${encodeURIComponent(caseId)}`,
+      { body: patch },
+    );
+  },
+  deleteCase(projectId: string, caseId: string): Promise<void> {
+    return apiRequest<void>(
+      "DELETE",
+      `/projects/${encodeURIComponent(projectId)}/cases/${encodeURIComponent(caseId)}`,
+    );
+  },
+  casesExportUrl: buildCasesExportUrl,
 };
