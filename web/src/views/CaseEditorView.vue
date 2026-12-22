@@ -97,6 +97,7 @@ const stepAnnouncement = ref("");
 
 const saving = ref(false);
 let saveInFlight = false;
+let left = false;
 
 const deleteDialogOpen = ref(false);
 const deleting = ref(false);
@@ -463,18 +464,30 @@ async function handleSave(event: Event): Promise<void> {
     };
 
     const wasNew = isNew.value;
+    const sent = serializeFormState();
     const saved = wasNew
       ? await api.createCase(projectId.value, payload)
       : await api.updateCase(projectId.value, caseId.value!, payload);
 
-    applyLoadedCaseState(saved, true);
     toast.announce("Saved");
+    if (left) return;
+
+    // The fields stay open during the request: what was typed since then is kept, and is unsaved.
+    if (serializeFormState() === sent) {
+      applyLoadedCaseState(saved, true);
+    } else {
+      loadedCase.value = saved;
+      baselineSnapshot.value = sent;
+    }
 
     if (wasNew) {
+      handleKeepEditing(); // an open "Discard?" belongs to a navigation this replace cancels
+      allowLeaveOnce = true;
       await router.replace({
         name: "project-case-detail",
         params: { projectId: projectId.value, caseId: saved.id },
       });
+      allowLeaveOnce = false;
     }
   } catch (err) {
     if (err instanceof ApiError) {
@@ -603,6 +616,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  left = true;
   window.removeEventListener("beforeunload", handleBeforeUnload);
   if (pendingDiscardResolve) {
     pendingDiscardResolve(false);

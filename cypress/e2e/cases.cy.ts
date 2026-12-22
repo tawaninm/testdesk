@@ -242,6 +242,51 @@ describe("case editor", () => {
     });
   });
 
+  // A cold database can take seconds to answer, and the fields stay open meanwhile.
+  it("keeps what is typed while a save is on its way, and still counts it as unsaved", () => {
+    withProject((project, url) => {
+      newCase(project.id, { title: "Old" }).then((tc) => {
+        cy.visit(`${url}/${tc.id}`);
+        cy.intercept("PATCH", `/api/projects/${project.id}/cases/${tc.id}`, (req) => { req.on("response", (res) => { res.setDelay(1500); }); });
+        field("Title").should("have.value", "Old").type(" plus");
+        button("Save").click();
+        field("Title").type(" more");
+        announcedSaved();
+        field("Title").should("have.value", "Old plus more");
+        cy.contains("nav a", "Members").click();
+        cy.contains("dialog", "Discard").should("be.visible");
+      });
+    });
+  });
+
+  it("keeps what is typed while a new case is being created", () => {
+    withProject((project, url) => {
+      cy.visit(`${url}/new`);
+      fillCase("Slow");
+      cy.intercept("POST", `/api/projects/${project.id}/cases`, (req) => { req.on("response", (res) => { res.setDelay(1500); }); });
+      button("Save").click();
+      field("Title").type(" start");
+      announcedSaved();
+      cy.location("pathname").should("match", /\/cases\/[0-9a-f-]{36}$/);
+      field("Title").should("have.value", "Slow start");
+    });
+  });
+
+  it("does not pull you back when you leave while a new case is being created", () => {
+    withProject((project, url) => {
+      cy.visit(`${url}/new`);
+      fillCase("Left early");
+      cy.intercept("POST", `/api/projects/${project.id}/cases`, (req) => { req.on("response", (res) => { res.setDelay(2000); }); }).as("create");
+      button("Save").click();
+      cy.contains("nav a", "Members").click();
+      cy.contains("dialog button", "Discard").click();
+      cy.location("pathname").should("eq", `/projects/${project.id}/members`);
+      cy.wait("@create");
+      cy.wait(500); // time for a wrong redirect to happen
+      cy.location("pathname").should("eq", `/projects/${project.id}/members`);
+    });
+  });
+
   it("asks before leaving with unsaved changes, and does not ask without them", () => {
     withProject((project, url) => {
       newCase(project.id, { title: "Half done" }).then((tc) => {
