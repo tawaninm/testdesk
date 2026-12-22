@@ -268,9 +268,11 @@ async function handleLogout(): Promise<void> {
 }
 
 @media (width < 768px) {
+  .header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .header-left { display: contents; }
+  .header-right { justify-self: end; max-width: 100%; }
   .nav-list { gap: var(--space-4); }
-  .switcher { order: 3; flex: 1 1 100%; }
+  .switcher { order: 3; grid-column: 1 / -1; }
   .switcher-select { min-height: var(--control-height-touch); }
 }
 </style>

@@ -229,17 +229,17 @@ async function handleRemove(member: Member): Promise<void> {
   gap: var(--space-3);
 }
 
-.add-member-field {
-  flex: 0 1 calc(var(--space-10) * 12);
-  min-width: 0;
-}
-
 .add-member-action {
   display: flex;
   align-items: flex-start;
 }
 
 @media (min-width: 768px) {
+  .add-member-field {
+    flex: 0 1 calc(var(--space-10) * 12);
+    min-width: 0;
+  }
+
   .add-member-form {
     flex-direction: row;
     align-items: flex-start;
