@@ -1,0 +1,152 @@
+import { createRouter, createWebHistory } from "vue-router";
+import AppShell from "../layouts/AppShell.vue";
+import ProjectShell from "../layouts/ProjectShell.vue";
+import { useAuthStore } from "../stores/auth.ts";
+import { useToastStore } from "../stores/toast.ts";
+import LoginView from "../views/LoginView.vue";
+import MembersView from "../views/MembersView.vue";
+import NotFoundView from "../views/NotFoundView.vue";
+import PlaceholderView from "../views/PlaceholderView.vue";
+import ProjectsView from "../views/ProjectsView.vue";
+
+declare module "vue-router" {
+  interface RouteMeta {
+    requiresAuth?: boolean;
+    publicOnly?: boolean;
+    title?: string;
+    heading?: string;
+  }
+}
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: "/",
+      redirect: "/projects",
+    },
+    {
+      path: "/login",
+      name: "login",
+      component: LoginView,
+      meta: { publicOnly: true, title: "Log in" },
+    },
+    {
+      path: "/",
+      component: AppShell,
+      meta: { requiresAuth: true },
+      children: [
+        {
+          path: "projects",
+          name: "projects",
+          component: ProjectsView,
+          meta: { title: "Projects" },
+        },
+        {
+          path: "projects/:projectId",
+          component: ProjectShell,
+          children: [
+            {
+              path: "",
+              name: "project-dashboard",
+              component: PlaceholderView,
+              meta: { title: "Dashboard", heading: "Dashboard" },
+            },
+            {
+              path: "cases",
+              name: "project-cases",
+              component: PlaceholderView,
+              meta: { title: "Test cases", heading: "Test cases" },
+            },
+            {
+              path: "cases/new",
+              name: "project-case-new",
+              component: PlaceholderView,
+              meta: { title: "New test case", heading: "Test cases" },
+            },
+            {
+              path: "cases/:caseId",
+              name: "project-case-detail",
+              component: PlaceholderView,
+              meta: { title: "Test case", heading: "Test cases" },
+            },
+            {
+              path: "runs",
+              name: "project-runs",
+              component: PlaceholderView,
+              meta: { title: "Runs", heading: "Runs" },
+            },
+            {
+              path: "runs/new",
+              name: "project-run-new",
+              component: PlaceholderView,
+              meta: { title: "New run", heading: "Runs" },
+            },
+            {
+              path: "runs/:runId",
+              name: "project-run-detail",
+              component: PlaceholderView,
+              meta: { title: "Run", heading: "Runs" },
+            },
+            {
+              path: "bugs",
+              name: "project-bugs",
+              component: PlaceholderView,
+              meta: { title: "Bugs", heading: "Bugs" },
+            },
+            {
+              path: "bugs/new",
+              name: "project-bug-new",
+              component: PlaceholderView,
+              meta: { title: "New bug", heading: "Bugs" },
+            },
+            {
+              path: "bugs/:bugId",
+              name: "project-bug-detail",
+              component: PlaceholderView,
+              meta: { title: "Bug", heading: "Bugs" },
+            },
+            {
+              path: "members",
+              name: "project-members",
+              component: MembersView,
+              meta: { title: "Members" },
+            },
+          ],
+        },
+        {
+          path: ":pathMatch(.*)*",
+          name: "not-found",
+          component: NotFoundView,
+          meta: { title: "Page not found" },
+        },
+      ],
+    },
+  ],
+});
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  await auth.init();
+
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
+  const publicOnly = to.matched.some((record) => record.meta.publicOnly);
+
+  if (requiresAuth && !auth.user) {
+    return { name: "login" };
+  }
+  if (publicOnly && auth.user) {
+    return { name: "projects" };
+  }
+  return true;
+});
+
+router.afterEach((to) => {
+  const title = to.meta.title;
+  document.title = title ? `${title} — testdesk` : "testdesk";
+
+  const toast = useToastStore();
+  if (toast.tone === "error") {
+    toast.clear();
+  }
+});

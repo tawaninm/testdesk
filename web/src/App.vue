@@ -1,3 +1,9 @@
+<script setup lang="ts">
+import { RouterView } from "vue-router";
+import LiveToast from "./components/LiveToast.vue";
+</script>
+
 <template>
-  <main><h1>not implemented</h1></main>
+  <RouterView />
+  <LiveToast />
 </template>
