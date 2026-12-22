@@ -36,6 +36,15 @@ describe("projects", () => {
     button("New project").should("have.focus");
   });
 
+  it("a click outside the dialog keeps it open with the typed text", () => {
+    signup();
+    cy.visit("/projects");
+    button("New project").click();
+    cy.get("dialog[open]").within(() => field("Name").type("Half written"));
+    cy.get("dialog[open]").click(-20, -20, { force: true });
+    cy.get("dialog[open]").within(() => field("Name").should("have.value", "Half written"));
+  });
+
   it("a double click on Create makes one project", () => {
     signup();
     cy.visit("/projects");
@@ -137,6 +146,7 @@ describe("members", () => {
 
       button("Remove Mali Member").click();
       cy.contains("main tr", other.email).should("not.exist");
+      cy.contains("h1", "Members").should("have.focus"); // the button is gone; focus must not fall back to the page top
     });
   });
 

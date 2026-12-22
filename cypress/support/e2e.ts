@@ -23,6 +23,11 @@ export function button(text: string): Cypress.Chainable<JQuery<HTMLElement>> {
   return cy.contains('button:not([role="tab"]):visible', exactly(text));
 }
 
+/** A result button of a run (Pass, Fail, Blocked, Skip); its key hint is part of the text, so `button` does not match it. */
+export function resultButton(action: string): Cypress.Chainable<JQuery<HTMLElement>> {
+  return cy.contains('[role="group"][aria-label="Result"] button', action);
+}
+
 /** The error text under a field: the field is marked invalid and points at the message. */
 export function expectFieldError(label: string, message: string | RegExp): void {
   field(label)

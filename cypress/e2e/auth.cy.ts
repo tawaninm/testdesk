@@ -81,6 +81,15 @@ describe("login screen", () => {
     });
   });
 
+  it("puts the cursor in the first field that needs fixing", () => {
+    cy.visit("/login");
+    button("Log in").click();
+    field("Email").should("have.focus");
+    field("Email").type("a@example.test");
+    button("Log in").click();
+    field("Password").should("have.focus");
+  });
+
   it("disables the button while logging in, so a double click sends one request", () => {
     let calls = 0;
     cy.intercept("POST", "/api/auth/login", (req) => {

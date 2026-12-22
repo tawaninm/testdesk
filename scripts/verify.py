@@ -25,7 +25,6 @@ import sys
 import tempfile
 import time
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -175,7 +174,6 @@ def green(files: list[str] | None) -> None:
 
 
 APP_URL = "http://localhost:4173"
-E2E_WORKERS = 3
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -187,15 +185,18 @@ def app_is_up() -> bool:
         return False
 
 
-def cypress(spec: Path) -> tuple[str, int, int, str]:
+def cypress(specs: list[Path]) -> tuple[int, int, str]:
+    """All specs in one Cypress process, one after the other. Starting several at once took a minute each and
+    starved the API next to them: a sign-up that takes 0.2 s took up to 9 s, and tests timed out at random."""
     env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
-    res = subprocess.run([shutil.which("npx") or "npx", "cypress", "run", "--spec", spec.relative_to(ROOT).as_posix()],
+    names = ",".join(s.relative_to(ROOT).as_posix() for s in specs)
+    res = subprocess.run([shutil.which("npx") or "npx", "cypress", "run", "--spec", names],
                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = ANSI.sub("", res.stdout + res.stderr)
-    counts = {k: int(m.group(1)) if (m := re.search(rf"{k}:\s+(\d+)", out)) else 0 for k in ("Passing", "Failing")}
-    # A crash before the first test exits non-zero with no counts; a pass needs exit 0 and at least one test
-    failed = counts["Failing"] or (1 if res.returncode or not counts["Passing"] else 0)
-    return spec.name, counts["Passing"], failed, out
+    passed, failed = (sum(map(int, re.findall(rf"{k}:\s+(\d+)", out))) for k in ("Passing", "Failing"))
+    # A crash before the first test exits non-zero with no counts; a pass needs exit 0 and tests from every spec
+    ran = len(re.findall(r"Passing:\s+[1-9]", out))
+    return passed, failed or int(res.returncode != 0 or ran != len(specs)), out
 
 
 def e2e() -> None:
@@ -216,21 +217,18 @@ def e2e() -> None:
                 fail("scripts/local-server.ts did not start")
             time.sleep(0.5)
         print(f"\n== cypress: {', '.join(s.name for s in specs)}", flush=True)
-        with ThreadPoolExecutor(E2E_WORKERS) as pool:
-            results = list(pool.map(cypress, specs))
+        passed, failed, out = cypress(specs)
     finally:
         server.terminate()
         server.wait()
-    for name, passed, failed, out in results:
-        if failed:
-            print(f"\n---- {name}\n{out[-12000:]}")
-        print(f"{name}: {passed} pass, {failed} fail")
-    if any(failed for _, _, failed, _ in results):
-        fail("e2e")
-    print(f"e2e: {sum(r[1] for r in results)} tests pass in {len(results)} specs")
+    if failed:
+        print(out[-20000:])
+        fail(f"e2e: {passed} pass, {failed} fail")
+    print(f"e2e: {passed} tests pass in {len(specs)} specs")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # Cypress draws boxes that a Windows code page cannot print
     targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "e2e": e2e}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
