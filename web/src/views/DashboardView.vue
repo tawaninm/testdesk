@@ -44,6 +44,8 @@ function bugCount(severity: Severity): number {
   return dashboard.value?.openBugsBySeverity[severity] ?? 0;
 }
 
+const hasBugs = computed(() => SEVERITIES.some((severity) => bugCount(severity) > 0));
+
 function formatDateTime(iso: string): string {
   return dateTimeFormatter.format(new Date(iso));
 }
@@ -122,6 +124,28 @@ onBeforeUnmount(() => {
       @retry="fetchDashboard"
     >
       <div v-if="dashboard" class="dashboard">
+        <section
+          v-if="dashboard.recentRuns.length > 0 || hasBugs"
+          class="dashboard-section"
+          aria-labelledby="dashboard-bugs-heading"
+        >
+          <h2 id="dashboard-bugs-heading" class="section-heading stop-line" data-stop>
+            Bugs not fixed yet
+          </h2>
+
+          <ul class="bugs-list" aria-label="Bugs not fixed yet">
+            <li v-for="sev in SEVERITIES" :key="sev" class="bug-item">
+              <RouterLink
+                :to="bugSeverityPath(sev)"
+                class="bug-link"
+                :class="{ 'is-zero': bugCount(sev) === 0 }"
+              >
+                <span class="bug-count id">{{ bugCount(sev) }}</span>{{ " " }}<span class="bug-word">{{ sev }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+
         <section class="dashboard-section" aria-labelledby="dashboard-runs-heading">
           <h2 id="dashboard-runs-heading" class="section-heading">Latest runs</h2>
 
@@ -166,43 +190,24 @@ onBeforeUnmount(() => {
           </ol>
         </section>
 
-        <section class="dashboard-section" aria-labelledby="dashboard-bugs-heading">
-          <h2 id="dashboard-bugs-heading" class="section-heading stop-line" data-stop>
-            Bugs not fixed yet
-          </h2>
-
-          <ul class="bugs-list" aria-label="Bugs not fixed yet">
-            <li v-for="sev in SEVERITIES" :key="sev" class="bug-item">
-              <RouterLink
-                :to="bugSeverityPath(sev)"
-                class="bug-link"
-                :class="{ 'is-zero': bugCount(sev) === 0 }"
-              >
-                <span class="bug-count id">{{ bugCount(sev) }}</span>{{ " " }}<span class="bug-word">{{ sev }}</span>
-              </RouterLink>
-            </li>
-          </ul>
-        </section>
-
-        <section class="dashboard-section" aria-labelledby="dashboard-activity-heading">
+        <section
+          v-if="dashboard.activity.length > 0"
+          class="dashboard-section"
+          aria-labelledby="dashboard-activity-heading"
+        >
           <h2 id="dashboard-activity-heading" class="section-heading stop-line" data-stop>
             Recent activity
           </h2>
 
-          <ol
-            v-if="dashboard.activity.length > 0"
-            class="activity-list"
-            aria-label="Recent activity"
-          >
+          <ol class="activity-list" aria-label="Recent activity">
             <li
               v-for="(item, index) in dashboard.activity"
               :key="`${item.at}-${item.kind}-${index}`"
               class="activity-row"
             >
-              <span class="activity-text wrap-anywhere">{{ formatActivitySentence(item) }}</span>{{ " " }}<time :datetime="item.at" class="activity-time id muted">{{ formatDateTime(item.at) }}</time>
+              <span class="activity-text wrap-anywhere">{{ formatActivitySentence(item) }}</span>{{ " " }}<time :datetime="item.at" class="activity-time muted">{{ formatDateTime(item.at) }}</time>
             </li>
           </ol>
-          <p v-else class="muted">No activity yet.</p>
         </section>
       </div>
     </AsyncState>
@@ -336,9 +341,7 @@ onBeforeUnmount(() => {
 .bugs-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3) var(--space-6);
-  padding-block: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-rule);
+  gap: var(--space-2) var(--space-6);
 }
 
 .bug-item {
@@ -347,11 +350,9 @@ onBeforeUnmount(() => {
 
 .bug-link {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
+  align-items: baseline;
+  gap: var(--space-2);
   min-height: var(--control-height-md);
-  padding-block: var(--space-1);
   text-decoration: none;
 }
 

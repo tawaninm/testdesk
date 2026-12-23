@@ -29,7 +29,7 @@ Patterns not to use: cream or beige background, gradient hero blocks, glassmorph
 Route: `/login`. Tabs "Log in" and "Sign up" (real `<button role="tab">`).
 - Fields: email, password (sign up adds display name). Labels above fields, error text under the field, linked by `aria-describedby`.
 - Wrong email or password: one message "Email or password is wrong" in an `aria-live="polite"` region; do not say which one.
-- Demo hint under the form: the two demo accounts (from seed data, ticket F6).
+- Under the log-in form: "Log in as Nok" and "Log in as Mint" open the sample projects (`shared/demo.ts`, `npm run seed`), with both addresses and the password as text below.
 - Beside the form (below it under 1100 px): "Test this page before you sign up.", six cases that test this login page itself, so a visitor can use the result keys before having an account. The first four stops stand level with the part of the form they test, on both tabs and with errors showing. Nothing is sent to the API. Pass rate follows the API rule (skipped not counted, blocked counted). The shortcuts work only while focus is inside this panel (WCAG 2.1.4).
 States: idle, submitting (button disabled + spinner text "Logging in"), error, rate limited ("Too many tries, wait 1 minute").
 API: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/auth/me` (on app load, redirect to `/projects` if logged in).
@@ -79,9 +79,9 @@ API: `GET /api/projects/{projectId}/bugs`, `POST /api/projects/{projectId}/bugs`
 
 ## Screen: dashboard
 Route: `/projects/{projectId}` (default screen of a project).
+- "Bugs not fixed yet" comes first, in one line on a laptop, so that it and the latest run are seen without scrolling at 1280x720: four links, "2 blocker", "0 critical", "0 major", "1 minor", to `bugs?status=not_fixed&severity=<severity>`.
 - "Latest runs" (`ol`, newest first, 5): name (link to the run), the percentage, the counts in words, and a bar whose filled part is the pass rate: black on grey, no colour and no legend, because there is one series and the number stands beside it. "no results" and no bar for a run with nothing counted.
-- "Bugs not fixed yet": four links, "2 blocker", "0 critical", "0 major", "1 minor", to `bugs?status=not_fixed&severity=<severity>`.
 - "Recent activity" (`ol`, 10): sentences with who and when, for example "Nok moved BUG-1 to in progress", "Nok set TC-1 to failed in Sprint 12", "Nok closed Sprint 12". The time is a `<time datetime>`.
 - An answer that arrives after going to another project never shows there.
-States: no test cases (link "Write your first test case"), test cases but no run (link "Start your first run"), loading, error with Retry.
+States: no test cases (link "Write your first test case"), test cases but no run (link "Start your first run"); without a run, bugs and activity show only when there are any; loading, error with Retry.
 API: `GET /api/projects/{projectId}/dashboard`.
