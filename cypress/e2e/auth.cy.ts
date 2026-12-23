@@ -2,6 +2,7 @@
 import {
   PASSWORD, button, checkEveryWidth, expectAnnounced, expectFieldError, field, newProject, signup, uniqueEmail,
 } from "../support/e2e.ts";
+import { DEMO_PASSWORD, DEMO_USERS } from "../../shared/demo.ts";
 
 const tab = (name: string) => cy.contains('button[role="tab"]', name);
 const WRONG = "Email or password is wrong";
@@ -45,6 +46,20 @@ describe("login screen", () => {
       cy.visit("/login");
       cy.location("pathname").should("eq", "/projects");
     });
+  });
+
+  it("lets a visitor in with a demo account, one click each, and shows what to type for doing it by hand", () => {
+    for (const { email, displayName } of DEMO_USERS) {
+      cy.visit("/login");
+      cy.contains("main", email).should("contain.text", DEMO_PASSWORD);
+      button(`Log in as ${displayName.split(" ")[0]}`).click();
+      cy.location("pathname").should("eq", "/projects");
+      cy.contains("header", displayName).should("be.visible");
+      cy.contains("main a", "Coffee pre-order").should("be.visible");
+      cy.contains("main a", "ห้องสมุดออนไลน์").should("be.visible");
+      button("Log out").click();
+      cy.location("pathname").should("eq", "/login");
+    }
   });
 
   it("a wrong password and an unknown email give the same message", () => {

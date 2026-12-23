@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import { ApiError, formatRateLimitMessage, isTransientError } from "../api/client.ts";
+import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
+import { ApiError, formatRateLimitMessage, isTransientError, type LoginInput } from "../api/client.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import SampleRun from "../run/SampleRun.vue";
@@ -65,10 +66,8 @@ function validateEmail(value: string): string | undefined {
   return undefined;
 }
 
-async function handleLogin(event: Event): Promise<void> {
-  if (inFlight) return;
+function handleLogin(event: Event): void {
   const form = event.currentTarget;
-  formAlert.value = "";
   const errors: { email?: string; password?: string } = {};
 
   const emailErr = validateEmail(loginEmail.value);
@@ -80,16 +79,20 @@ async function handleLogin(event: Event): Promise<void> {
     errors.password = "Password must be at most 128 characters";
   }
 
+  if (inFlight) return;
+  formAlert.value = "";
   loginFieldErrors.value = errors;
-  if (Object.keys(errors).length > 0) return focusFirstInvalid(form);
+  if (Object.keys(errors).length > 0) return void focusFirstInvalid(form);
+  void logIn({ email: loginEmail.value.trim(), password: loginPassword.value }, form);
+}
 
+async function logIn(input: LoginInput, form: EventTarget | null): Promise<void> {
+  if (inFlight) return;
+  formAlert.value = "";
   inFlight = true;
   submitting.value = true;
   try {
-    await auth.login({
-      email: loginEmail.value.trim(),
-      password: loginPassword.value,
-    });
+    await auth.login(input);
     await router.push({ name: "projects" });
   } catch (err) {
     if (err instanceof ApiError) {
@@ -267,6 +270,25 @@ async function handleSignup(event: Event): Promise<void> {
             {{ submitting && mode === "login" ? "Logging in" : "Log in" }}
           </button>
         </form>
+
+        <div class="demo">
+          <p>No account? Look around in the sample projects.</p>
+          <div class="demo-buttons">
+            <button
+              v-for="user in DEMO_USERS"
+              :key="user.email"
+              type="button"
+              class="btn btn-sm"
+              :disabled="submitting"
+              @click="logIn({ email: user.email, password: DEMO_PASSWORD }, null)"
+            >
+              Log in as {{ user.displayName.split(" ")[0] }}
+            </button>
+          </div>
+          <p class="muted">
+            {{ DEMO_USERS.map((user) => user.email).join(" or ") }}, password <span class="password">{{ DEMO_PASSWORD }}</span>
+          </p>
+        </div>
       </div>
 
       <div
@@ -405,6 +427,23 @@ h1 {
 
 .auth-submit {
   width: 100%;
+}
+
+.demo {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+  font-size: var(--font-size-sm);
+}
+
+.demo .password {
+  white-space: nowrap;
+}
+
+.demo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* One column, with the line down the right edge */
