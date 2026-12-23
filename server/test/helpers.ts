@@ -12,7 +12,7 @@ export const ORIGIN = "http://testdesk.test";
 export const PASSWORD = "correct horse battery";
 
 export const pool = new pg.Pool({ connectionString: inject("databaseUrl"), max: inject("poolMax") });
-export const app = createApp({ pool, origin: ORIGIN });
+export const app = createApp({ pool, origin: ORIGIN, signupsPerIp: Infinity });
 afterAll(() => pool.end());
 
 type Res = request.Response;

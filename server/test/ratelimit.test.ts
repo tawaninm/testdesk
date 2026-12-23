@@ -3,8 +3,10 @@
 // functions share no memory. The pageSize and 500-case limits are tested with their slices (C4, C5).
 // The client IP comes from X-Forwarded-For (one trusted proxy hop, as on Vercel), so each test
 // uses its own documentation-range IP and the other test files, which send none, are not counted.
+import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { anon, expectError, ok, PASSWORD, pool, signup, uniqueEmail } from "./helpers.ts";
+import { createApp } from "../src/app.ts";
+import { anon, expectError, ok, ORIGIN, PASSWORD, pool, signup, uniqueEmail } from "./helpers.ts";
 
 const WINDOW_SECONDS = 15 * 60;
 const login = (email: string, password: string, ip: string) =>
@@ -105,5 +107,33 @@ describe("login rate limit per IP", () => {
     for (let i = 0; i < 20; i++) ok(await login(uniqueEmail(), "not the password", "203.0.113.2"), 401);
     const { email } = await signup();
     ok(await login(email, PASSWORD, "203.0.113.3"), 200);
+  });
+});
+
+// Sign-up costs a slow password hash and makes an account for anybody, so it is limited per IP as well.
+// The shared app of helpers.ts has no such limit, because the tests sign up hundreds of people from one address.
+describe("sign-up rate limit per IP", () => {
+  const limited = createApp({ pool, origin: ORIGIN });
+  const signupFrom = (ip: string, email = uniqueEmail()) =>
+    request(limited).post("/api/auth/signup").set("Origin", ORIGIN).set("X-Forwarded-For", ip)
+      .send({ email, password: PASSWORD, displayName: "Tester" });
+
+  it("25 sign-ups at once from one IP make at most 20 accounts; the rest get 429 with Retry-After", async () => {
+    const results = await Promise.all(Array.from({ length: 25 }, () => signupFrom("203.0.113.10")));
+    const made = results.filter((r) => r.status === 201).length;
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThanOrEqual(20);
+    for (const res of results.filter((r) => r.status !== 201)) {
+      expectError(res, 429, "rate_limited");
+      expect(retryAfter(res)).toBeLessThanOrEqual(WINDOW_SECONDS);
+    }
+    expectError(await signupFrom("203.0.113.10"), 429, "rate_limited");
+    ok(await signupFrom("203.0.113.11"), 201);
+  });
+
+  it("asking again and again whether an email is taken counts too", async () => {
+    const { email } = await signup();
+    for (let i = 0; i < 20; i++) ok(await signupFrom("203.0.113.12", email), 409);
+    expectError(await signupFrom("203.0.113.12", email), 429, "rate_limited");
   });
 });

@@ -44,6 +44,16 @@ describe("auth", () => {
     ok(await client.get("/auth/me"), 401);
   });
 
+  it("a log-in clears sessions that have ended and login attempts that no longer count", async () => {
+    const { user, email } = await signup();
+    await pool.query("insert into sessions (id, user_id, expires_at) values ($1, $2, now() - interval '1 minute')", [sha256("old"), user.id]);
+    await pool.query("insert into login_attempts (email, ip, at) values ($1, '198.51.100.50', now() - interval '16 minutes')", [email]);
+    ok(await anon.post("/auth/login", { email, password: PASSWORD }), 200);
+    expect((await pool.query("select from sessions where id = $1", [sha256("old")])).rowCount).toBe(0);
+    expect((await pool.query("select from login_attempts where email = $1", [email])).rowCount).toBe(0);
+    expect((await pool.query("select from sessions where user_id = $1", [user.id])).rowCount).toBe(2);
+  });
+
   it("the database keeps only a sha256 of the session and a hashed password", async () => {
     const { client, user } = await signup();
     ok(await client.get("/auth/me"), 200);

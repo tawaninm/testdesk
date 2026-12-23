@@ -130,15 +130,27 @@ describe("seeding again", () => {
     expect(await projects(stranger.client)).toEqual([]);
   });
 
-  it("leaves everybody else's projects alone, also one that a demo account was added to", async () => {
+  it("takes the demo accounts out of projects that strangers added them to, and leaves those projects", async () => {
     await seedDemo(pool);
-    const { client } = await signup("Somebody");
+    const { client, email } = await signup("Somebody");
     const theirs = await newProject(client, "Mine");
     await newCase(client, theirs.id, caseInput({ title: "Keep me" }));
     ok(await client.post(`/projects/${theirs.id}/members`, { email: NOK.email }), 201);
-    const before = await everything(client);
+    const [before] = await everything(client);
     await seedDemo(pool);
-    expect(await everything(client)).toEqual(before);
+    expect(await everything(client)).toEqual([{ ...before, members: [`${email} owner`] }]);
+    expect(await projects(await login(NOK.email))).toHaveLength(2);
+  });
+
+  it("leaves a project that a demo account made and now shares with another owner", async () => {
+    await seedDemo(pool);
+    const { client, email } = await signup("Co-owner");
+    const nok = await login(NOK.email);
+    const shared = await newProject(nok, "Ours");
+    ok(await nok.post(`/projects/${shared.id}/members`, { email, role: "owner" }), 201);
+    await newCase(client, shared.id, caseInput({ title: "Keep me too" }));
+    await seedDemo(pool);
+    expect(await everything(client)).toMatchObject([{ name: "Ours", cases: ["TC-1 Keep me too"], members: [`${email} owner`] }]);
   });
 
   // Sign-up is open: anybody can take a demo address before the first seed

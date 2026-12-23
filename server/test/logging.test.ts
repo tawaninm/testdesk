@@ -59,6 +59,27 @@ describe("failed login log", () => {
   });
 });
 
+describe("a request that fails on our side", () => {
+  it("writes one JSON line with what is needed to find the cause, and nothing the user sent", async () => {
+    const secret = `secret-${randomUUID()}`;
+    const broken = { query: () => Promise.reject(Object.assign(new Error("column nope does not exist"), { code: "42703" })) } as unknown as typeof pool;
+    const res = await request(createApp({ pool: broken, origin: ORIGIN, log: (line) => lines.push(line) }))
+      .post("/api/auth/login?q=private").set("Origin", ORIGIN).set("Cookie", `sid=${secret}`).send({ email: "somebody@example.test", password: secret });
+    expect(res.status).toBe(500);
+    const [entry, ...rest] = entries().filter((e) => e.event === "request_failed");
+    expect(rest).toHaveLength(0);
+    expect(entry).toMatchObject({ method: "POST", path: "/api/auth/login", status: 500, code: "42703", message: "column nope does not exist" });
+    expect(entry).toHaveProperty("stack");
+    const all = lines.join("\n");
+    for (const text of [secret, "somebody@example.test", "private"]) expect(all).not.toContain(text);
+  });
+
+  it("a mistake of the caller writes none", async () => {
+    await request(app).get("/api/no-such-route");
+    expect(entries()).toEqual([]);
+  });
+});
+
 describe("no secrets in logs", () => {
   it("no line holds the password, the cookie, the Authorization header or the full email", async () => {
     const { email, client } = await signup();

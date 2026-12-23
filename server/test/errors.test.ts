@@ -5,7 +5,7 @@ import pg from "pg";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
-import { anon, expectError, ok, ORIGIN } from "./helpers.ts";
+import { anon, app, caseInput, expectError, newCase, newProject, newRun, ok, ORIGIN, signup } from "./helpers.ts";
 
 /** A port nothing listens on, so connecting to it is refused like a database that is down. */
 async function deadPort(): Promise<number> {
@@ -41,6 +41,28 @@ describe("health", () => {
       .send({ email: "someone@example.test", password: "correct horse battery" });
     const err = expectError(res, 503);
     expect(JSON.stringify(err)).not.toMatch(/127\.0\.0\.1|postgres|\d{4,5}/);
+  });
+});
+
+describe("input the framework or the database refuses", () => {
+  const send = (path: string, sid: string, headers: Record<string, string>, body = "{}") => {
+    let req = request(app).post(`/api${path}`).set("Origin", ORIGIN).set("Cookie", `sid=${sid}`).set("Content-Type", "application/json");
+    for (const [k, v] of Object.entries(headers)) req = req.set(k, v);
+    return req.send(body);
+  };
+
+  it("is the caller's mistake, so 4xx in the same shape and not 500", async () => {
+    const { client } = await signup();
+    const { id } = await newProject(client);
+    const made = await newCase(client, id);
+    const run = await newRun(client, id, [made.id]);
+    const sid = client.sid!;
+    expectError(await client.get("/projects/%E0%A4%A"), 400);
+    expectError(await send("/projects", sid, { "Content-Type": "application/json; charset=foo" }), 415);
+    expectError(await send("/projects", sid, { "Content-Encoding": "foo" }), 415);
+    expectError(await client.patch(`/projects/${id}/runs/${run.id}/cases/${run.cases[0]!.id}`, { result: "pass", version: 99_999_999_999 }), 400, "validation_failed");
+    const half = JSON.stringify(caseInput()).replace("The card form opens", "\\ud83d");
+    expect(expectError(await send(`/projects/${id}/cases`, sid, {}, half), 400, "validation_failed").fields).toHaveProperty(["steps.0.expected"]);
   });
 });
 
