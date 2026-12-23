@@ -175,6 +175,13 @@ textarea {
   }
 }
 
+/* "Write your first test case" with its icon is wider than the smallest phone */
+@media (width < 360px) {
+  .btn {
+    white-space: normal;
+  }
+}
+
 /* A row of small buttons that is full on a phone: there the words are enough */
 @media (width < 768px) {
   .words-on-phone .lucide {
