@@ -188,6 +188,9 @@ describe("what a token opens", () => {
     for (const path of ["/auth/logout", "/auth/verify-email", "/auth/verify-email/resend", "/auth/login", "/auth/signup"]) {
       expectError(await p.send("post", path, {}), 403, "invalid_origin");
     }
+    for (const path of ["/auth/logout", "/auth/verify-email/resend"]) {
+      expectError(await p.send("post", path, {}, { Origin: ORIGIN }), 401, "unauthenticated");
+    }
     ok(await client.get("/auth/me"), 200);
   });
 });
@@ -236,6 +239,53 @@ describe("a request with a token", () => {
     ok(await program(hers.token).get(cases), 200);
     ok(await second.client.delete(`/projects/${project.id}`), 204);
     expectError(await program(hers.token).get(cases), 401, "unauthenticated");
+  });
+
+  it("works for an owner only: it stops when that person becomes a member", async () => {
+    const { client, project, cases, user } = await owned();
+    const made = await newToken(client, project.id);
+    await pool.query("update members set role = 'member' where project_id = $1 and user_id = $2", [project.id, user.id]);
+    expectError(await program(made.token).get(cases), 401, "unauthenticated");
+  });
+
+  // Between the check who is asking and the moment the token is saved, something else can finish
+  describe("is not made any more when, while it was asked for,", () => {
+    async function askWhile(client: Client, projectId: string, event: () => Promise<unknown>) {
+      let done = false;
+      const meanwhile = new Proxy(pool, {
+        get(target, name) {
+          if (name !== "query") return Reflect.get(target, name, target) as unknown;
+          return async (...args: Parameters<typeof pool.query>) => {
+            const found = await target.query(...args) as unknown;
+            if (!done && /\bmembers\b/i.test(String(args[0]))) { done = true; await event(); }
+            return found;
+          };
+        },
+      });
+      const res = await request(createApp({ pool: meanwhile, origin: ORIGIN }))
+        .post(`/api/projects/${projectId}/tokens`).set("Origin", ORIGIN).set("Cookie", `sid=${client.sid}`).send({ name: "Late", scope: "write" });
+      expect(done).toBe(true);
+      expect((await pool.query("select from api_tokens where project_id = $1", [projectId])).rowCount).toBe(0);
+      return res;
+    }
+
+    it("the session ended, as when the real owner of the email takes the account over (R3)", async () => {
+      const { client, project, user } = await owned();
+      const res = await askWhile(client, project.id, () => pool.query("delete from sessions where user_id = $1", [user.id]));
+      expectError(res, 401, "unauthenticated");
+    });
+
+    it("its owner was removed from the project", async () => {
+      const { client, project, user } = await owned();
+      const second = await signup("Mint");
+      ok(await client.post(`/projects/${project.id}/members`, { email: second.email, role: "owner" }), 201);
+      expectError(await askWhile(client, project.id, () => second.client.delete(`/projects/${project.id}/members/${user.id}`)), 404);
+    });
+
+    it("the project was deleted", async () => {
+      const { client, project } = await owned();
+      expectError(await askWhile(client, project.id, () => client.delete(`/projects/${project.id}`)), 404);
+    });
   });
 
   it("does not come back to life when its owner is added to the project again", async () => {

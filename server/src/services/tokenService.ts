@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { components } from "../../../shared/api.ts";
 import type { LogFn } from "../app.ts";
-import { NotFoundError, RateLimitedError } from "../errors.ts";
+import { NotFoundError, RateLimitedError, UnauthenticatedError } from "../errors.ts";
 import {
   authenticateTokenRow,
   insertTokenRow,
@@ -67,6 +67,7 @@ export async function createToken(
   log: LogFn,
   projectId: string,
   user: User,
+  sessionHash: Buffer,
   input: ApiTokenInput,
 ): Promise<NewApiToken> {
   const token = `${TOKEN_VALUE_PREFIX}${generateSessionToken()}`;
@@ -80,7 +81,10 @@ export async function createToken(
     tokenHash,
     prefix,
     createdBy: user.id,
+    sessionHash,
   });
+  if (row === "session_ended") throw new UnauthenticatedError();
+  if (row === "not_owner") throw new NotFoundError();
 
   emitTokenLog(log, "token_created", row.scope, row.prefix, projectId, user.id);
 

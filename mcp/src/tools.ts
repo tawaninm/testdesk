@@ -250,7 +250,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     "file_bug",
     {
       title: "File bug report",
-      description: `File a bug report in the project, optionally linked to a failed run case. Send the same requestId on a retry and a new requestId for a new bug; created: false means nothing new was filed. ${UNTRUSTED_DATA_NOTICE}`,
+      description: `File a bug report in the project, optionally linked to a failed run case. The requestId is shared by everybody in the project, so make it specific, such as the bug in a few words with the date, and send the same one on a retry. created: false means nothing new was filed: if the bug that comes back is a different one, file yours again with another requestId. ${UNTRUSTED_DATA_NOTICE}`,
       inputSchema: z.strictObject({
         title: z.string().min(1).max(200),
         stepsToReproduce: z.string().min(1).max(5000),

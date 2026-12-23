@@ -48,8 +48,8 @@ A token is a key for a program, for example an AI assistant that runs the tests.
 | T1 A token opens one project. Every other project answers 404, also when the same person owns it. | A token that leaks reaches one project. |
 | T2 It is shown once. The database holds its sha256 and its first 9 characters, the log only those 9. | A copy of the database or the log opens nothing. |
 | T3 Scope `read` or `write`, chosen when it is made. A read token gets 403 on every write. | A program that only reports needs no more. |
-| T4 No token reads or changes members or tokens, deletes anything, or makes a project. | A program cannot lock people out, cannot collect their email addresses, and nothing it does is beyond repair. |
-| T5 It works in the name of the owner who made it, and stops at once when it is revoked, when that person leaves the project, or when the project is deleted. | Nobody keeps a way in after leaving. |
+| T4 No token reads or changes members or tokens, deletes anything, or makes a project. | A program cannot lock people out, cannot collect their email addresses, and nothing it does removes work. One thing it may do is final, as for a person: closing a run. |
+| T5 It works in the name of the owner who made it, and stops at once when it is revoked, when that person leaves the project, when they are no longer an owner, or when the project is deleted. | Nobody keeps a way in after leaving. |
 | T6 A token and a session cookie in one request are refused. Only a request with a token and without a cookie needs no Origin. | A foreign page cannot use a made-up token to get around the CSRF guard of the cookie. |
 
 - Limit: 120 requests a minute for each token.

@@ -30,7 +30,7 @@ export function createTokensRouter(pool: Pool, log: LogFn): Router {
     requireProjectOwner,
     validateBody("post", "/projects/{projectId}/tokens"),
     async (req, res) => {
-      if (!req.user) {
+      if (!req.user || !req.sessionHash) {
         throw new UnauthenticatedError();
       }
       if (!req.project) {
@@ -41,6 +41,7 @@ export function createTokensRouter(pool: Pool, log: LogFn): Router {
         log,
         req.project.projectId,
         req.user,
+        req.sessionHash,
         req.body as ApiTokenInput,
       );
       res.status(201).json(created);
