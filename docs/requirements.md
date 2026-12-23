@@ -36,7 +36,7 @@ Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for a
 
 - Accounts from before 2026-12-23 and the two demo accounts count as verified.
 - Mails go out through Resend without a domain of our own, so they reach only the owner of that Resend account. Everybody else verifies by logging in with Google or GitHub.
-- Limits: 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again".
+- Limits: 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again", also when a mail could not be sent. The mail does not hold the name somebody signed up with: it would let anybody send their own text to any address through testdesk.
 - Kept from a provider: which one, the subject, and for a new account name and email. No access token. No code, state, token or secret goes into a log.
 - A provider that is not set up has no link and answers 404. Removing its settings is the way back.
 

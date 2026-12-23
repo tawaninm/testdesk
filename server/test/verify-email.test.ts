@@ -37,11 +37,12 @@ describe("AC20 the mail after signing up", () => {
     expect(rows[0].seconds).toBeLessThanOrEqual(30 * 60);
   });
 
-  it("A05: the name is text in it, not HTML, and cannot add a line to the subject", async () => {
-    const { email } = await newcomer("<img src=x onerror=alert(1)>\r\nBcc: all@example.test");
+  // Whoever signs up chooses both the name and the address: with the name in it, testdesk sends anybody's text to anybody
+  it("A05: holds nothing of the name", async () => {
+    const { email } = await newcomer("Account locked <b>visit</b> evil.test\r\nBcc: all@example.test");
     const [m] = mail.to(email);
     tokenIn(m);
-    expect(m!.html).not.toMatch(/<img/i);
+    for (const part of [m!.subject, m!.text, m!.html]) expect(part).not.toMatch(/locked|visit|evil|bcc/i);
     expect(m!.subject).not.toMatch(/[\r\n]/);
   });
 
@@ -161,6 +162,26 @@ describe("AC20 send again", () => {
     expect(sent).toBeGreaterThan(0);
     expect(sent).toBeLessThanOrEqual(3);
     expect(mail.to(p.email)).toHaveLength(1 + sent);
+  });
+
+  it("a mail that could not be sent counts too: it may have left before the service broke", async () => {
+    const p = await newcomer();
+    mail.broken = true;
+    for (let i = 0; i < 3; i++) expectError(await resend(p), 502, "mail_not_sent");
+    mail.broken = false;
+    expectError(await resend(p), 429, "rate_limited");
+  });
+
+  it("holds no database connection while the mail service answers", async () => {
+    const p = await newcomer();
+    let answered = 0;
+    const slow = createApp({
+      pool, origin: ORIGIN,
+      // With one connection in the pool this query would wait for ever
+      mailer: { send: async () => { answered = (await pool.query("select from users where id = $1", [p.user.id])).rowCount ?? 0; } },
+    });
+    ok(await request(slow).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${p.client.sid}`).send({}), 204);
+    expect(answered).toBe(1);
   });
 
   it("sends nothing to an account that is verified, and needs a session", async () => {
