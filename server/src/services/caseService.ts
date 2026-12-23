@@ -15,6 +15,7 @@ import {
 import { withTransaction } from "../repositories/projectRepository.ts";
 import { buildCsvBuffer } from "./csv.ts";
 import { isValidUuid } from "./projectService.ts";
+import { toIsoString } from "../rows.ts";
 
 export type TestCase = components["schemas"]["TestCase"];
 export type TestCaseInput = components["schemas"]["TestCaseInput"];
@@ -48,10 +49,6 @@ function normalizeCaseFilter(projectId: string, query: ExportCasesQuery): ListCa
     query.q !== undefined && query.q.length > 0 ? `%${escapeLikePattern(query.q)}%` : undefined;
   const tag = query.tag !== undefined && query.tag.length > 0 ? query.tag : undefined;
   return { projectId, qPattern, tag };
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 /** Escapes LIKE/ILIKE wildcards (`%`, `_`, `\`) so user search terms match literally. */

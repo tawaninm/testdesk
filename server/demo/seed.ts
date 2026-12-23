@@ -16,7 +16,8 @@ const MINUTES_PER_ACTION = 4;
 
 /**
  * Puts the demo accounts and their projects back as they are in content.ts. Everything the demo accounts own
- * alone is replaced. A project with another owner stays, without the demo accounts: anybody can add them to one. Safe to run again, also after a run that broke off halfway.
+ * alone is replaced. A project with another owner stays, without the demo accounts: anybody can add them to one.
+ * Safe to run again, also after a run that broke off halfway.
  */
 export async function seedDemo(pool: Pool): Promise<void> {
   const people = await resetUsers(pool);

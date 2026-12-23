@@ -7,7 +7,6 @@ import {
   findBugById,
   findBugByIdempotencyKey,
   findBugStatusById,
-  isUniqueViolation,
   listProjectBugs,
   softDeleteBugById,
   transitionBugStatusById,
@@ -19,6 +18,7 @@ import {
 import { withTransaction } from "../repositories/projectRepository.ts";
 import { canTransition, nextStatuses, OPEN_BUG_STATUSES } from "./bugStatus.ts";
 import { isValidUuid } from "./projectService.ts";
+import { isUniqueViolation, toIsoString } from "../rows.ts";
 
 export type Bug = components["schemas"]["Bug"];
 export type BugInput = components["schemas"]["BugInput"];
@@ -40,10 +40,6 @@ export interface CreateBugOutcome {
   created: boolean;
 }
 
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
 function formatBug(row: BugRow): Bug {
   return {
     id: row.id,
@@ -55,6 +51,7 @@ function formatBug(row: BugRow): Bug {
     severity: row.severity,
     status: row.status,
     runCaseId: row.runCaseId,
+    runId: row.runId,
     caseTitle: row.caseTitle,
     createdBy: row.createdBy,
     createdAt: toIsoString(row.createdAt),

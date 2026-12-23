@@ -1,5 +1,4 @@
 # Runs every local check one step at a time and says whether each result is the expected one.
-# Gate 2 (red tests): static checks must pass, unit and integration tests must FAIL with "not implemented".
 # Usage, from anywhere:  powershell -ExecutionPolicy Bypass -File C:\Dev\Tawanagent\testdesk\scripts\try-local.ps1
 #   -SkipInstall   skip npm ci (faster on the second run)
 param([switch]$SkipInstall)
@@ -28,9 +27,8 @@ if (-not $SkipInstall) { Step "install (npm ci)" "pass" { npm ci --no-audit --no
 Step "types match contract" "pass" { npm run gen:api; git diff --quiet -- shared/api.ts }
 Step "typecheck" "pass" { npm run typecheck }
 Step "lint" "pass" { npm run lint }
-Step "unit tests (AC6, AC7)" "fail" { npm run test:unit }
-Step "integration tests (AC1-AC5)" "fail" { npm run test:int }
-Step "gate: verify.py red" "pass" { python scripts/verify.py red }
+Step "unit tests" "pass" { npm run test:unit }
+Step "integration tests" "pass" { npm run test:int }
 
 Write-Host "`n=== Summary ===" -ForegroundColor Cyan
 $results | Format-Table -AutoSize
@@ -38,4 +36,4 @@ if ($results.OK -contains $false) {
     Write-Host "Something is not as expected. Scroll up to the red line and send it to Claude." -ForegroundColor Red
     exit 1
 }
-Write-Host "All as expected: the checks pass and every test fails only because the API is not built yet." -ForegroundColor Green
+Write-Host "All as expected: the checks and the tests pass. The browser tests are separate: python scripts/verify.py e2e" -ForegroundColor Green

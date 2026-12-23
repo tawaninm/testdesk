@@ -7,6 +7,7 @@ import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { projectLine } from "../line/project-line.ts";
 import { useProjectsStore } from "../stores/projects.ts";
@@ -135,7 +136,7 @@ async function handleCreate(event: Event): Promise<void> {
       >
         <template #cell-name="{ row }">
           <span class="station" data-line :style="{ '--line': projectLine(row.id) }" />
-          <RouterLink :to="`/projects/${encodeURIComponent(row.id)}`" class="project-link">{{ row.name }}</RouterLink>
+          <RouterLink :to="`/projects/${encodeURIComponent(row.id)}`" class="project-link" :lang="langOf(row.name)">{{ row.name }}</RouterLink>
         </template>
 
         <template #cell-lastRun="{ row }">
@@ -157,6 +158,7 @@ async function handleCreate(event: Event): Promise<void> {
               :id="inputId"
               ref="nameInputRef"
               v-model="projectName"
+              :lang="langOf(projectName)"
               type="text"
               class="input"
               :aria-invalid="invalid ? 'true' : undefined"
@@ -171,6 +173,7 @@ async function handleCreate(event: Event): Promise<void> {
             <textarea
               :id="inputId"
               v-model="projectDescription"
+              :lang="langOf(projectDescription)"
               rows="3"
               class="textarea"
               :aria-invalid="invalid ? 'true' : undefined"

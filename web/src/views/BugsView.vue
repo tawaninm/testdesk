@@ -18,6 +18,7 @@ import {
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 
@@ -260,8 +261,8 @@ onBeforeUnmount(() => {
           </template>
 
           <template #cell-title="{ row }">
-            <RouterLink :to="bugPath(row.id)" class="bug-title wrap-anywhere">{{ row.title }}</RouterLink>
-            <span v-if="row.caseTitle" class="bug-case muted wrap-anywhere">{{ row.caseTitle }}</span>
+            <RouterLink :to="bugPath(row.id)" class="bug-title wrap-anywhere" :lang="langOf(row.title)">{{ row.title }}</RouterLink>
+            <span v-if="row.caseTitle" class="bug-case muted wrap-anywhere" :lang="langOf(row.caseTitle)">{{ row.caseTitle }}</span>
           </template>
 
           <template #cell-severity="{ row }">

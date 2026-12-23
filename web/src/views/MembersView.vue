@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError, type Member } from "../api/client.ts";
+import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
@@ -101,7 +103,7 @@ async function handleAddMember(event: Event): Promise<void> {
     if (err instanceof ApiError) {
       if (err.status === 401) return;
       if (err.status === 404) {
-        emailError.value = "No account with this email";
+        emailError.value = "No account with this email. Ask them to sign up first.";
       } else if (err.status === 409 && err.code === "already_member") {
         emailError.value = "Already a member";
       } else if (err.status === 400 && err.fields.email) {
@@ -150,6 +152,45 @@ async function handleRemove(member: Member): Promise<void> {
   } finally {
     removeInFlight = false;
     removingId.value = null;
+  }
+}
+
+const deleteDialogOpen = ref(false);
+const deleting = ref(false);
+const deleteError = ref("");
+const deleteCancelRef = ref<HTMLButtonElement | null>(null);
+
+function openDeleteDialog(): void {
+  deleteError.value = "";
+  deleteDialogOpen.value = true;
+}
+
+function closeDeleteDialog(): void {
+  if (!deleting.value) deleteDialogOpen.value = false;
+}
+
+async function handleDeleteProject(): Promise<void> {
+  const project = projectsStore.currentProject;
+  if (deleting.value || !project) return;
+  deleting.value = true;
+  deleteError.value = "";
+  try {
+    try {
+      await api.deleteProject(project.id);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) throw err; // somebody else deleted it first
+    }
+    deleteDialogOpen.value = false;
+    toast.announce(`Deleted project "${project.name}"`);
+    await router.push({ name: "projects" });
+    projectsStore.removeProjectLocally(project.id);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return;
+    deleteError.value = err instanceof ApiError && err.status === 403
+      ? "Only an owner can delete this project."
+      : "Could not delete project. Please try again.";
+  } finally {
+    deleting.value = false;
   }
 }
 </script>
@@ -214,6 +255,36 @@ async function handleRemove(member: Member): Promise<void> {
         </template>
       </DataTable>
     </AsyncState>
+
+    <section v-if="isOwner" class="delete-project" aria-labelledby="delete-project-heading">
+      <h2 id="delete-project-heading" class="stop-line" data-stop>Delete this project</h2>
+      <p class="muted">Its test cases, runs and bugs go with it, for every member.</p>
+      <button type="button" class="btn" @click="openDeleteDialog">Delete project</button>
+    </section>
+
+    <AppDialog
+      v-if="isOwner"
+      :open="deleteDialogOpen"
+      title="Delete project?"
+      @opened="deleteCancelRef?.focus()"
+      @close="closeDeleteDialog"
+    >
+      <div class="dialog-content">
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
+        </div>
+        <p class="wrap-anywhere">
+          Delete "<span :lang="langOf(projectsStore.currentProject?.name)">{{ projectsStore.currentProject?.name }}</span>"
+          with all its test cases, runs and bugs, for every member? This cannot be undone.
+        </p>
+        <div class="dialog-actions">
+          <button ref="deleteCancelRef" type="button" class="btn" :disabled="deleting" @click="closeDeleteDialog">Cancel</button>
+          <button type="button" class="btn btn-primary" :disabled="deleting" @click="handleDeleteProject">
+            {{ deleting ? "Deleting" : "Delete project" }}
+          </button>
+        </div>
+      </div>
+    </AppDialog>
   </div>
 </template>
 
@@ -231,6 +302,22 @@ async function handleRemove(member: Member): Promise<void> {
 
 .add-member-action .btn {
   width: 100%;
+}
+
+.delete-project {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.delete-project h2 {
+  font-size: var(--font-size-lg);
+  line-height: var(--font-line-height-snug);
+}
+
+.delete-project .btn {
+  margin-top: var(--space-2);
 }
 
 b {

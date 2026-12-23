@@ -17,6 +17,7 @@ import {
   type Role,
 } from "../repositories/projectRepository.ts";
 import { OPEN_BUG_STATUSES } from "./bugStatus.ts";
+import { isUniqueViolation, toIsoString } from "../rows.ts";
 
 export type Project = components["schemas"]["Project"];
 export type ProjectInput = components["schemas"]["ProjectInput"];
@@ -30,18 +31,8 @@ export interface ProjectMembership {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PG_UNIQUE_VIOLATION = "23505";
-
 export function isValidUuid(value: string): boolean {
   return UUID_RE.test(value);
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return Boolean(err && typeof err === "object" && (err as { code?: unknown }).code === PG_UNIQUE_VIOLATION);
 }
 
 /**

@@ -12,4 +12,4 @@
 | Bug report | A defect with steps to reproduce, expected, actual, severity and status. May link to a failed result. | |
 | Severity | Impact of a bug: minor, major, critical, blocker. | Priority (of a test case) |
 | Priority | How important a test case is to run: low, medium, high, critical. | Severity |
-| Soft delete | Row gets `deleted_at`; hidden from lists; removed for good after 30 days. | |
+| Soft delete | Row gets `deleted_at` and is hidden everywhere. The app cannot bring it back, so it tells people that a delete is for good. | |

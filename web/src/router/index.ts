@@ -16,6 +16,7 @@ import NotFoundView from "../views/NotFoundView.vue";
 import ProjectsView from "../views/ProjectsView.vue";
 import RunDetailView from "../views/RunDetailView.vue";
 import RunsView from "../views/RunsView.vue";
+import { afterLogin, loginFor } from "./return-path.ts";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -141,10 +142,10 @@ router.beforeEach(async (to) => {
   const publicOnly = to.matched.some((record) => record.meta.publicOnly);
 
   if (requiresAuth && !auth.user) {
-    return { name: "login" };
+    return loginFor(to);
   }
   if (publicOnly && auth.user) {
-    return { name: "projects" };
+    return afterLogin(router, to.query.next);
   }
   return true;
 });

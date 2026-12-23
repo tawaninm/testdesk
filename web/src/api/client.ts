@@ -245,6 +245,9 @@ export const api = {
   getProject(projectId: string): Promise<Project> {
     return apiRequest<Project>("GET", `/projects/${encodeURIComponent(projectId)}`);
   },
+  deleteProject(projectId: string): Promise<void> {
+    return apiRequest<void>("DELETE", `/projects/${encodeURIComponent(projectId)}`);
+  },
   listMembers(projectId: string): Promise<Member[]> {
     return apiRequest<Member[]>("GET", `/projects/${encodeURIComponent(projectId)}/members`);
   },

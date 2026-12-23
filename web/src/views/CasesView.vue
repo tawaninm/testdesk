@@ -5,6 +5,8 @@ import { api, ApiError, type TestCase } from "../api/client.ts";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
+import MixedText from "../components/MixedText.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 
@@ -267,6 +269,7 @@ onBeforeUnmount(() => {
           <input
             :id="inputId"
             v-model="searchInput"
+            :lang="langOf(searchInput)"
             type="text"
             maxlength="200"
             class="input"
@@ -280,6 +283,7 @@ onBeforeUnmount(() => {
           <input
             :id="inputId"
             v-model="tagInput"
+            :lang="langOf(tagInput)"
             type="text"
             maxlength="50"
             list="cases-tag-suggestions"
@@ -290,7 +294,7 @@ onBeforeUnmount(() => {
       </FormField>
 
       <datalist id="cases-tag-suggestions">
-        <option v-for="tag in visibleTags" :key="tag" :value="tag" />
+        <option v-for="tag in visibleTags" :key="tag" :value="tag" :lang="langOf(tag)" />
       </datalist>
     </form>
 
@@ -335,6 +339,9 @@ onBeforeUnmount(() => {
             </label>
           </template>
 
+          <template #header-key><span class="sr-only">ID</span></template>
+          <template #header-title><span class="sr-only">Title</span></template>
+
           <template #cell-select="{ row }">
             <input
               type="checkbox"
@@ -350,8 +357,8 @@ onBeforeUnmount(() => {
           </template>
 
           <template #cell-title="{ row }">
-            <RouterLink :to="casePath(row.id)" class="case-title">{{ row.title }}</RouterLink>
-            <span v-if="row.tags.length > 0" class="case-tags muted"><span class="sr-only">Tags: </span>{{ row.tags.join(", ") }}</span>
+            <RouterLink :to="casePath(row.id)" class="case-title" :lang="langOf(row.title)">{{ row.title }}</RouterLink>
+            <span v-if="row.tags.length > 0" class="case-tags muted"><span class="sr-only">Tags: </span><MixedText :text="row.tags.join(', ')" /></span>
           </template>
 
           <template #cell-priority="{ row }">
@@ -389,7 +396,7 @@ onBeforeUnmount(() => {
   </div>
 
   <div v-if="selectedIds.length > 0" class="departure plate" role="region" aria-label="Selected test cases">
-    <p class="departure-count id">{{ selectedIds.length }} {{ selectedIds.length === 1 ? "stop" : "stops" }} on the new run</p>
+    <p class="departure-count id">{{ selectedIds.length }} {{ selectedIds.length === 1 ? "case" : "cases" }} for a new run</p>
     <button type="button" class="btn departure-clear" @click="selectedIds = []">Clear</button>
     <button type="button" class="btn" @click="startRunWithSelected">
       Start run with {{ selectedIds.length }} selected
@@ -499,12 +506,16 @@ onBeforeUnmount(() => {
 }
 
 .select-all {
+  position: relative;
   display: flex;
   align-items: center;
 }
 
 .select-all-text {
-  display: none;
+  position: absolute;
+  left: calc(100% + 14px);
+  color: var(--color-text);
+  cursor: pointer;
 }
 
 .departure {
@@ -566,8 +577,7 @@ onBeforeUnmount(() => {
   }
 
   .select-all-text {
-    display: block;
-    color: var(--color-text);
+    position: static;
   }
 
   :deep(th.is-stop) {

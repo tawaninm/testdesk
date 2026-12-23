@@ -16,13 +16,14 @@ import {
   type BugFieldName,
   type BugFormValues,
 } from "../bugs/bugs.ts";
-import { useUnsavedGuard } from "../bugs/useUnsavedGuard.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 type PageStatus = "loading" | "ready" | "not_found" | "error";
 
@@ -43,6 +44,13 @@ const bugId = computed(() =>
 const bugsListPath = computed(
   () => `/projects/${encodeURIComponent(projectId.value)}/bugs`,
 );
+
+/** The failed result this bug was reported from. */
+const resultPath = computed(() => {
+  const bug = loadedBug.value;
+  if (!bug?.runId || !bug.runCaseId) return "";
+  return `/projects/${encodeURIComponent(projectId.value)}/runs/${encodeURIComponent(bug.runId)}?case=${encodeURIComponent(bug.runCaseId)}`;
+});
 
 const pageStatus = ref<PageStatus>("loading");
 const loadError = ref<string | null>(null);
@@ -96,23 +104,13 @@ watch(
   { immediate: true },
 );
 
-const {
-  discardDialogOpen,
-  keepEditingRef,
-  focusKeepEditing,
-  handleKeepEditing,
-  handleConfirmDiscard,
-  allowNextNavigation,
-  resetAllowLeave,
-} = useUnsavedGuard({
+const { allowNextNavigation, resetAllowLeave } = useUnsavedGuard({
   isDirty,
+  title: "Discard your changes?",
+  message: "You have unsaved changes to this bug report. Leaving now will discard them.",
   onDiscard: () => {
     baselineValues.value = { ...formValues.value };
   },
-  isSameTarget: (to, from) =>
-    to.name === from.name &&
-    to.params.projectId === from.params.projectId &&
-    to.params.bugId === from.params.bugId,
 });
 
 function handleFieldTouch(field: BugFieldName): void {
@@ -454,8 +452,9 @@ onBeforeUnmount(() => {
           <p v-if="statusAlert" class="alert plate">{{ statusAlert }}</p>
         </div>
 
-        <p v-if="loadedBug?.caseTitle" class="linked-case wrap-anywhere">
-          <span class="muted">Linked case: </span>{{ loadedBug.caseTitle }}
+        <p v-if="resultPath" class="linked-case wrap-anywhere">
+          <span class="muted">Failed in a run: </span>
+          <RouterLink :to="resultPath" :lang="langOf(loadedBug?.caseTitle)">{{ loadedBug?.caseTitle }}</RouterLink>
         </p>
       </section>
 
@@ -489,30 +488,6 @@ onBeforeUnmount(() => {
     </div>
 
     <AppDialog
-      :open="discardDialogOpen"
-      title="Discard your changes?"
-      @opened="focusKeepEditing"
-      @close="handleKeepEditing"
-    >
-      <div class="dialog-content">
-        <p>You have unsaved changes to this bug report. Leaving now will discard them.</p>
-        <div class="dialog-actions">
-          <button
-            ref="keepEditingRef"
-            type="button"
-            class="btn btn-primary"
-            @click="handleKeepEditing"
-          >
-            Keep editing
-          </button>
-          <button type="button" class="btn" @click="handleConfirmDiscard">
-            Discard
-          </button>
-        </div>
-      </div>
-    </AppDialog>
-
-    <AppDialog
       :open="deleteDialogOpen"
       title="Delete bug?"
       @opened="focusDeleteCancel"
@@ -523,7 +498,7 @@ onBeforeUnmount(() => {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "{{ loadedBug?.title }}" ({{ loadedBug?.key }})?
+          Delete "<span :lang="langOf(loadedBug?.title)">{{ loadedBug?.title }}</span>" ({{ loadedBug?.key }})?
         </p>
         <div class="dialog-actions">
           <button

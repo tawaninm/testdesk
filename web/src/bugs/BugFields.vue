@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Severity } from "../api/client.ts";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import {
   BUG_SEVERITIES,
   type BugFieldErrors,
@@ -36,6 +37,7 @@ function updateField<K extends BugFieldName>(field: K, value: BugFormValues[K]):
       <input
         :id="inputId"
         :value="modelValue.title"
+        :lang="langOf(modelValue.title)"
         type="text"
         class="input"
         :aria-invalid="invalid ? 'true' : undefined"
@@ -55,6 +57,7 @@ function updateField<K extends BugFieldName>(field: K, value: BugFormValues[K]):
       <textarea
         :id="inputId"
         :value="modelValue.stepsToReproduce"
+        :lang="langOf(modelValue.stepsToReproduce)"
         rows="4"
         class="textarea"
         :aria-invalid="invalid ? 'true' : undefined"
@@ -74,6 +77,7 @@ function updateField<K extends BugFieldName>(field: K, value: BugFormValues[K]):
       <textarea
         :id="inputId"
         :value="modelValue.expected"
+        :lang="langOf(modelValue.expected)"
         rows="3"
         class="textarea"
         :aria-invalid="invalid ? 'true' : undefined"
@@ -93,6 +97,7 @@ function updateField<K extends BugFieldName>(field: K, value: BugFormValues[K]):
       <textarea
         :id="inputId"
         :value="modelValue.actual"
+        :lang="langOf(modelValue.actual)"
         rows="3"
         class="textarea"
         :aria-invalid="invalid ? 'true' : undefined"

@@ -17,6 +17,7 @@ import {
 import { buildCsvBuffer } from "./csv.ts";
 import { passRate, type ResultCounts } from "./passRate.ts";
 import { isValidUuid } from "./projectService.ts";
+import { toIsoString } from "../rows.ts";
 
 const RUN_EXPORT_COLUMNS = [
   "case_title",
@@ -40,10 +41,6 @@ export type ListRunsResponse =
 export interface ListRunsQuery {
   page: number;
   pageSize: number;
-}
-
-function toIsoString(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
 function emptyCounts(): ResultCounts {
@@ -72,7 +69,7 @@ function formatRunCase(row: RunCaseRow): RunCase {
     version: row.version,
     updatedBy: row.updatedBy,
     updatedAt: toIsoString(row.updatedAt),
-    bugIds: row.bugIds,
+    bugs: row.bugs,
   };
 }
 

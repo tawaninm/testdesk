@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage, isTransientError, type LoginInput } from "../api/client.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { afterLogin } from "../router/return-path.ts";
 import SampleRun from "../run/SampleRun.vue";
 import { useAuthStore } from "../stores/auth.ts";
 
@@ -13,6 +14,7 @@ type AuthMode = "login" | "signup";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 
 const mode = ref<AuthMode>("login");
@@ -93,7 +95,7 @@ async function logIn(input: LoginInput, form: EventTarget | null): Promise<void>
   submitting.value = true;
   try {
     await auth.login(input);
-    await router.push({ name: "projects" });
+    await router.push(afterLogin(router, route.query.next));
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 401) {
@@ -155,7 +157,7 @@ async function handleSignup(event: Event): Promise<void> {
       email: signupEmail.value.trim(),
       password: signupPassword.value,
     });
-    await router.push({ name: "projects" });
+    await router.push(afterLogin(router, route.query.next));
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 409 && err.code === "email_taken") {

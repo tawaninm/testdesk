@@ -23,16 +23,16 @@
 ## 2. OWASP Top 10 (Web)
 | ข้อ | เคส | เทสต์ | ผ่าน |
 |---|---|---|---|
-| A01 Broken Access Control | AC2 สองบัญชี; member ลบ project หรือเพิ่ม/ลบสมาชิกได้ 403; ลบ owner คนสุดท้ายได้ 409; ไม่มี login ได้ 401 ทุก route ยกเว้น health, signup, login; request เขียนที่ Origin ไม่ตรงได้ 403 (CSRF) | `authz.test.ts`, `csrf.test.ts` | |
+| A01 Broken Access Control | AC2 สองบัญชี; `next` หลัง login พาออกนอกแอปไม่ได้ (`cypress/e2e/ux-audit.cy.ts`); member ลบ project หรือเพิ่ม/ลบสมาชิกได้ 403; ลบ owner คนสุดท้ายได้ 409; ไม่มี login ได้ 401 ทุก route ยกเว้น health, signup, login; request เขียนที่ Origin ไม่ตรงได้ 403 (CSRF) | `authz.test.ts`, `csrf.test.ts` | |
 | A02 Security Misconfiguration | header: `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, CSP ของหน้าเว็บ; error 500 ไม่มี stack trace; ไม่มี `x-powered-by` | `headers.test.ts` | |
 | A03 Software Supply Chain Failures | `package-lock.json` อยู่ใน repo, CI ใช้ `npm ci`, `npm audit --audit-level=high` ผ่าน, gitleaks ไม่พบ secret | CI | |
 | A04 Cryptographic Failures | รหัสผ่านเก็บเป็น argon2id/bcrypt, DB เก็บ sha256 ของ session ไม่ใช่ค่าจริง, cookie `HttpOnly; Secure; SameSite=Lax` | `auth.test.ts` | |
 | A05 Injection | ค่า `' OR 1=1 --`, `'); drop table users; --` ในทุกฟิลด์ข้อความและ query `q`/`tag` ถูกเก็บและคืนตามตัวอักษร; `<img src=x onerror=alert(1)>` แสดงเป็นข้อความในหน้าเว็บ ไม่รัน; lint ห้าม `v-html`; CSV formula injection (AC8) | `injection.test.ts`, `cypress/e2e/xss.cy.ts` | |
-| A06 Insecure Design | login ผิด 5 ครั้งต่ออีเมลใน 15 นาที หรือ 20 ครั้งต่อ IP ได้ 429 พร้อม `Retry-After`; pageSize เกิน 100 ได้ 400; run เกิน 500 case ได้ 400 | `ratelimit.test.ts` | |
+| A06 Insecure Design | login ผิด 5 ครั้งต่ออีเมลใน 15 นาที หรือ 20 ครั้งต่อ IP ได้ 429 พร้อม `Retry-After`; สมัครเกิน 20 ครั้งต่อ IP ใน 15 นาทีได้ 429 แม้ยิงพร้อมกัน; pageSize เกิน 100 ได้ 400; run เกิน 500 case ได้ 400 | `ratelimit.test.ts` | |
 | A07 Authentication Failures | logout แล้ว cookie เดิมใช้ไม่ได้; session หมดอายุ 7 วันใช้ไม่ได้; login ใหม่ได้ session ใหม่ทุกครั้ง; รหัสผ่านต่ำกว่า 10 ตัวได้ 400 | `auth.test.ts` | |
 | A08 Software or Data Integrity Failures | body ที่มีฟิลด์เกิน (`additionalProperties: false`) ได้ 400 เช่นส่ง `status` ใน PATCH bug หรือ `role` ตอน signup; JSON body จำกัด 100 KB | `validation.test.ts` | |
 | A09 Security Logging and Alerting Failures | login ล้มเหลวมี log JSON (email ที่ mask, ip, เวลา); log ไม่มี password, cookie, `Authorization` | `logging.test.ts` | |
-| A10 Mishandling of Exceptional Conditions | DB ล่ม (ปิด pool) ได้ 503 ข้อความสั้น ไม่มีรายละเอียดภายใน; health ได้ 503 | `errors.test.ts` | |
+| A10 Mishandling of Exceptional Conditions | DB ล่ม (ปิด pool), connection หลุดกลางคัน หรือ DB เงียบไม่ตอบ ได้ 503 ข้อความสั้น ไม่มีรายละเอียดภายใน และ process ไม่ล้ม; health ได้ 503; 500 มี log ที่ไม่มีข้อมูลผู้ใช้ | `errors.test.ts`, `database-loss.test.ts`, `logging.test.ts` | |
 
 ## 3. เคสที่ OWASP ไม่ครอบคลุม
 | เคส | วิธีทดสอบ | ผ่าน |
@@ -55,7 +55,7 @@ n/a ระบบไม่มี AI ส่วน agy ที่เขียนโ�
 - ตัวแปรชี้ backend ใน test ชื่อ `API_URL` ไม่ใช้ `BASE_URL`
 - e2e สุ่ม email ทุกรอบ เพราะหลาย viewport ใช้ฐานข้อมูลเดียวกัน
 - เวลาในเทสต์คำนวณใน UTC (CI)
-- rate limit ใช้ DB (`login_attempts`) เพราะ function บน Vercel ไม่แชร์ memory ข้าม instance
+- rate limit ใช้ DB (`login_attempts`, `signup_attempts`) เพราะ function บน Vercel ไม่แชร์ memory ข้าม instance
 - หลัง deploy: Newman + Cypress smoke กับ URL จริง, Lighthouse mobile/desktop, ตรวจ meta description, favicon และ `HEAD /`
 
 ## 6. คำสั่งรัน

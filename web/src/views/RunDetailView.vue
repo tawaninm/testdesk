@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import {
-  onBeforeRouteLeave,
-  onBeforeRouteUpdate,
-  RouterLink,
-  useRoute,
-  useRouter,
-  type LocationQueryRaw,
-} from "vue-router";
+import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import {
   api,
   ApiError,
@@ -22,6 +15,8 @@ import {
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
+import MixedText from "../components/MixedText.vue";
 import PageHeader from "../components/PageHeader.vue";
 import ResultButtons from "../run/ResultButtons.vue";
 import {
@@ -35,6 +30,7 @@ import {
 import RunStops, { type RunStop } from "../run/RunStops.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
+import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 interface ConflictNotice {
   updatedBy: string | null;
@@ -57,7 +53,7 @@ interface CaseState {
   version: number;
   updatedBy: string | null;
   updatedAt: string;
-  bugIds: string[];
+  bugs: RunCase["bugs"];
   saving: boolean;
   conflict: ConflictNotice | null;
 }
@@ -73,7 +69,6 @@ interface UndoEntry {
 
 const SHORTCUTS_STORAGE_KEY = "testdesk.run.shortcuts";
 const NOTE_MAX = 2000;
-const THAI_RE = /[\u0e00-\u0e7f]/;
 
 function readShortcutsPref(): boolean {
   try {
@@ -128,11 +123,6 @@ const closing = ref(false);
 const closeError = ref("");
 const closeCancelRef = ref<HTMLButtonElement | null>(null);
 let closeInFlight = false;
-
-const discardDialogOpen = ref(false);
-const keepEditingRef = ref<HTMLButtonElement | null>(null);
-let pendingDiscardResolve: ((discard: boolean) => void) | null = null;
-let allowLeaveOnce = false;
 
 const casePanelRef = ref<HTMLElement | null>(null);
 const runHeadingRef = ref<HTMLHeadingElement | null>(null);
@@ -201,6 +191,10 @@ const createBugHref = computed(() => {
   return `/projects/${encodeURIComponent(projectId.value)}/bugs/new?runCase=${encodeURIComponent(c.id)}&run=${encodeURIComponent(runId.value)}`;
 });
 
+function bugPath(bugId: string): string {
+  return `/projects/${encodeURIComponent(projectId.value)}/bugs/${encodeURIComponent(bugId)}`;
+}
+
 const pageDocumentTitle = computed(() => {
   if (status.value === "not_found") return "Run not found";
   return runName.value || "Run";
@@ -217,10 +211,6 @@ watch(
 watch(shortcutsEnabled, (enabled) => {
   writeShortcutsPref(enabled);
 });
-
-function hasThai(text: string): boolean {
-  return THAI_RE.test(text);
-}
 
 async function announce(message: string): Promise<void> {
   announcement.value = "";
@@ -244,7 +234,7 @@ function toCaseState(rc: RunCase): CaseState {
     version: rc.version,
     updatedBy: rc.updatedBy,
     updatedAt: rc.updatedAt,
-    bugIds: rc.bugIds ?? [],
+    bugs: rc.bugs,
     saving: false,
     conflict: null,
   };
@@ -389,7 +379,7 @@ function applyConflict(c: CaseState, current: RunCase): void {
   c.version = current.version;
   c.updatedBy = current.updatedBy;
   c.updatedAt = current.updatedAt;
-  c.bugIds = current.bugIds ?? c.bugIds;
+  c.bugs = current.bugs;
   c.conflict = {
     updatedBy: current.updatedBy,
     result: current.result,
@@ -407,6 +397,12 @@ function conflictMessage(conflict: ConflictNotice): string {
     return `${actor} set this case to ${resultWord} with note: "${conflict.note}". Choose a result again to save over it.`;
   }
   return `${actor} set this case to ${resultWord}. Choose a result again to save over it.`;
+}
+
+/** On the result sign, where the tester looks; the notice in the page can be out of sight. */
+function announceConflict(c: CaseState): void {
+  const what = `${c.title} was not saved: ${c.updatedBy ?? "another tester"} set it to ${RESULT_LABEL[c.result].toLowerCase()} first.`;
+  void announce(currentCase.value === c ? `${what} Choose a result again to save over it.` : what);
 }
 
 async function handleRunClosedConflict(): Promise<void> {
@@ -435,11 +431,12 @@ function save(c: CaseState, result: Result, note: string): Promise<SaveOutcome> 
       c.version = saved.version;
       c.updatedBy = saved.updatedBy;
       c.updatedAt = saved.updatedAt;
-      c.bugIds = saved.bugIds ?? c.bugIds;
+      c.bugs = saved.bugs;
       return "saved";
     } catch (err) {
       if (token !== loadToken || unmounted) return "stale";
-      if (err instanceof ApiError && err.status === 401) return "stale";
+      // On the way to the login page; with unsaved text the page stays, and this result was not saved
+      if (err instanceof ApiError && err.status === 401 && !auth.sessionEnded) return "stale";
       if (err instanceof ApiError && err.code === "version_conflict" && err.current) {
         applyConflict(c, err.current);
         return "conflict";
@@ -485,21 +482,42 @@ async function setCaseResult(index: number, newResult: SetResult): Promise<void>
   if (navigationSeq === move) selectCase(index, false);
   if (outcome === "failed") {
     void announce(`Could not save ${c.title}. Please try again.`);
-  } else if (currentIndex.value !== index) {
-    void announce(`${c.title} was not saved: ${c.updatedBy ?? "another tester"} set it to ${RESULT_LABEL[c.result].toLowerCase()} first.`);
+  } else {
+    announceConflict(c);
   }
+}
+
+/** Saves the typed note with the result as it is, and says so when that fails. */
+async function saveNote(c: CaseState): Promise<boolean> {
+  const outcome = await save(c, c.result, c.noteDraft);
+  if (outcome === "failed") void announce("Could not save note. Please try again.");
+  if (outcome === "conflict") announceConflict(c);
+  return outcome === "saved";
 }
 
 async function saveNoteOnly(): Promise<void> {
   const c = currentCase.value;
   if (isClosed.value || !c || c.saving || c.result === "untested") return;
-  const outcome = await save(c, c.result, c.noteDraft);
-  if (outcome === "failed") void announce("Could not save note. Please try again.");
-  if (outcome !== "saved") return;
+  if (!(await saveNote(c))) return;
   void announce("Note saved");
   await nextTick();
   // "Save note" goes away once there is nothing to save; the focus must not go with it
   if (document.activeElement === document.body) noteTextareaRef.value?.focus();
+}
+
+/** The bug report starts with the note, so a note that is still being typed or saved goes first. */
+async function openBugForm(event: MouseEvent, navigate: (event?: MouseEvent) => unknown): Promise<void> {
+  const c = currentCase.value;
+  const ready = !c || isClosed.value || (!c.saving && c.noteDraft === c.savedNote);
+  if (ready || event.ctrlKey || event.metaKey || event.shiftKey) {
+    navigate(event);
+    return;
+  }
+  event.preventDefault();
+  const form = createBugHref.value;
+  await inFlightByCase.get(c.id);
+  if (c.result !== "fail" || (c.noteDraft !== c.savedNote && !(await saveNote(c)))) return;
+  if (!unmounted && currentCase.value === c) await router.push(form);
 }
 
 async function handleUndo(): Promise<void> {
@@ -522,7 +540,9 @@ async function handleUndo(): Promise<void> {
   void announce(`${c.title} is ${RESULT_LABEL[entry.prevResult].toLowerCase()} again`);
   if (wasFocusedOnUndo) void nextTick(() => stopsRef.value?.focusCurrent());
 
-  if ((await saving) === "failed") {
+  const outcome = await saving;
+  if (outcome === "conflict") announceConflict(c);
+  if (outcome === "failed") {
     c.noteDraft = draft;
     void announce("Could not undo. Please try again.");
   }
@@ -605,7 +625,6 @@ async function confirmCloseRun(): Promise<void> {
 
 function onWindowKeydown(event: KeyboardEvent): void {
   if (status.value !== "ready" || isClosed.value || !shortcutsEnabled.value) return;
-  if (closeDialogOpen.value || discardDialogOpen.value) return;
   if (document.querySelector("dialog[open]")) return;
   if (event.defaultPrevented) return;
 
@@ -639,81 +658,22 @@ function onWindowKeydown(event: KeyboardEvent): void {
   void setCaseResult(currentIndex.value, action);
 }
 
-function focusKeepEditing(): void {
-  keepEditingRef.value?.focus();
-}
-
-function askDiscard(): Promise<boolean> {
-  if (pendingDiscardResolve) {
-    pendingDiscardResolve(false);
-    pendingDiscardResolve = null;
-  }
-  discardDialogOpen.value = true;
-  return new Promise<boolean>((resolve) => {
-    pendingDiscardResolve = resolve;
-  });
-}
-
-function handleKeepEditing(): void {
-  discardDialogOpen.value = false;
-  const resolve = pendingDiscardResolve;
-  pendingDiscardResolve = null;
-  resolve?.(false);
-}
-
-function handleConfirmDiscard(): void {
-  discardDialogOpen.value = false;
-  const resolve = pendingDiscardResolve;
-  pendingDiscardResolve = null;
-  resolve?.(true);
-}
-
-async function guardNavigation(): Promise<boolean> {
-  if (!auth.user || allowLeaveOnce || !hasUnsavedNotes.value) {
-    allowLeaveOnce = false;
-    return true;
-  }
-  const discard = await askDiscard();
-  if (discard) {
-    for (const c of caseStates.value) {
-      c.noteDraft = c.savedNote;
-    }
-  }
-  return discard;
-}
-
-onBeforeRouteLeave(() => guardNavigation());
-
-onBeforeRouteUpdate((to, from) => {
-  if (
-    to.name === from.name &&
-    to.params.projectId === from.params.projectId &&
-    to.params.runId === from.params.runId
-  ) {
-    return true;
-  }
-  return guardNavigation();
+useUnsavedGuard({
+  isDirty: hasUnsavedNotes,
+  title: "Unsaved note",
+  message: "You have an unsaved note on this run. Leave without saving it?",
+  onDiscard: () => {
+    for (const c of caseStates.value) c.noteDraft = c.savedNote;
+  },
 });
-
-function handleBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!hasUnsavedNotes.value) return;
-  event.preventDefault();
-  event.returnValue = "";
-}
 
 onMounted(() => {
   window.addEventListener("keydown", onWindowKeydown);
-  window.addEventListener("beforeunload", handleBeforeUnload);
 });
 
 onBeforeUnmount(() => {
   unmounted = true;
   window.removeEventListener("keydown", onWindowKeydown);
-  window.removeEventListener("beforeunload", handleBeforeUnload);
-  if (pendingDiscardResolve) {
-    pendingDiscardResolve(false);
-    pendingDiscardResolve = null;
-  }
 });
 </script>
 
@@ -742,11 +702,11 @@ onBeforeUnmount(() => {
     <section ref="casePanelRef" class="case-panel run-detail-case" aria-label="Current case">
       <header class="run-header">
         <div class="run-title-group">
-          <h1 ref="runHeadingRef" tabindex="-1" class="run-name wrap-anywhere">{{ runName }}</h1>
+          <h1 ref="runHeadingRef" tabindex="-1" class="run-name wrap-anywhere" :lang="langOf(runName)">{{ runName }}</h1>
           <p class="run-meta muted">
             <span>{{ runType }}</span>
             <span aria-hidden="true">·</span>
-            <span>{{ runCreatedBy }}</span>
+            <span :lang="langOf(runCreatedBy)">{{ runCreatedBy }}</span>
           </p>
         </div>
 
@@ -776,7 +736,7 @@ onBeforeUnmount(() => {
           tabindex="-1"
           class="case-title wrap-anywhere"
           :class="{ 'is-long': currentCase.title.length > 26 }"
-          :lang="hasThai(currentCase.title) ? 'th' : undefined"
+          :lang="langOf(currentCase.title)"
         >
           {{ currentCase.title }}
         </h2>
@@ -788,7 +748,7 @@ onBeforeUnmount(() => {
 
         <section v-if="currentCase.preconditions" class="case-block">
           <h3 class="block-heading">Preconditions</h3>
-          <p class="block-text wrap-anywhere">{{ currentCase.preconditions }}</p>
+          <p class="block-text wrap-anywhere" :lang="langOf(currentCase.preconditions)">{{ currentCase.preconditions }}</p>
         </section>
 
         <section v-if="currentCase.steps.length > 0" class="case-block">
@@ -810,11 +770,11 @@ onBeforeUnmount(() => {
               <dl class="step-dl">
                 <div>
                   <dt>Do this</dt>
-                  <dd class="wrap-anywhere">{{ step.action }}</dd>
+                  <dd class="wrap-anywhere" :lang="langOf(step.action)">{{ step.action }}</dd>
                 </div>
                 <div v-if="step.expected">
                   <dt>You should see</dt>
-                  <dd class="wrap-anywhere">{{ step.expected }}</dd>
+                  <dd class="wrap-anywhere" :lang="langOf(step.expected)">{{ step.expected }}</dd>
                 </div>
               </dl>
             </li>
@@ -823,7 +783,7 @@ onBeforeUnmount(() => {
 
         <section v-if="currentCase.expectedResult" class="case-block">
           <h3 class="block-heading">Expected result</h3>
-          <p class="block-text wrap-anywhere">{{ currentCase.expectedResult }}</p>
+          <p class="block-text wrap-anywhere" :lang="langOf(currentCase.expectedResult)">{{ currentCase.expectedResult }}</p>
         </section>
 
         <section v-if="!isClosed" class="note-section">
@@ -833,78 +793,58 @@ onBeforeUnmount(() => {
                 :id="inputId"
                 ref="noteTextareaRef"
                 v-model="currentNoteDraft"
+                :lang="langOf(currentNoteDraft)"
                 rows="3"
                 :maxlength="NOTE_MAX"
                 class="textarea"
               />
             </template>
           </FormField>
-
-          <div
-            v-if="currentCase.result === 'fail' || (currentCase.result !== 'untested' && currentCase.noteDraft !== currentCase.savedNote)"
-            ref="failActionsRef"
-            class="fail-actions"
-          >
-            <button
-              type="button"
-              class="btn"
-              :disabled="currentCase.saving"
-              @click="saveNoteOnly"
-            >
-              {{ currentCase.saving ? "Saving note" : "Save note" }}
-            </button>
-            <button
-              v-if="currentCase.result === 'fail'"
-              type="button"
-              class="btn"
-              @click="goToNextUntested"
-            >
-              Next untested
-            </button>
-            <RouterLink
-              v-if="currentCase.result === 'fail' && createBugHref"
-              :to="createBugHref"
-              class="btn btn-primary"
-            >
-              Create bug
-            </RouterLink>
-            <span v-if="currentCase.bugIds.length > 0" class="id muted bug-count">
-              {{ currentCase.bugIds.length === 1 ? "1 bug" : `${currentCase.bugIds.length} bugs` }}
-            </span>
-          </div>
         </section>
 
         <template v-else>
           <section v-if="currentCase.savedNote" class="case-block">
             <h3 class="block-heading">Note</h3>
-            <p class="block-text wrap-anywhere">{{ currentCase.savedNote }}</p>
+            <p class="block-text wrap-anywhere" :lang="langOf(currentCase.savedNote)">{{ currentCase.savedNote }}</p>
           </section>
 
           <section v-if="currentCase.noteDraft !== currentCase.savedNote" class="case-block">
             <h3 class="block-heading">Not saved: the run was closed before this note was</h3>
-            <p class="block-text wrap-anywhere">{{ currentCase.noteDraft }}</p>
+            <p class="block-text wrap-anywhere" :lang="langOf(currentCase.noteDraft)">{{ currentCase.noteDraft }}</p>
           </section>
-
-          <div v-if="currentCase.result === 'fail'" class="fail-actions">
-            <RouterLink
-              v-if="createBugHref"
-              :to="createBugHref"
-              class="btn btn-primary"
-            >
-              Create bug
-            </RouterLink>
-            <span v-if="currentCase.bugIds.length > 0" class="id muted bug-count">
-              {{ currentCase.bugIds.length === 1 ? "1 bug" : `${currentCase.bugIds.length} bugs` }}
-            </span>
-          </div>
         </template>
+
+        <div
+          v-if="currentCase.result === 'fail' || (!isClosed && currentCase.result !== 'untested' && currentCase.noteDraft !== currentCase.savedNote)"
+          ref="failActionsRef"
+          class="fail-actions"
+        >
+          <template v-if="!isClosed">
+            <button type="button" class="btn" :disabled="currentCase.saving" @click="saveNoteOnly">
+              {{ currentCase.saving ? "Saving note" : "Save note" }}
+            </button>
+            <button v-if="currentCase.result === 'fail'" type="button" class="btn" @click="goToNextUntested">
+              Next untested
+            </button>
+          </template>
+          <template v-if="currentCase.result === 'fail'">
+            <RouterLink v-for="bug in currentCase.bugs" :key="bug.id" :to="bugPath(bug.id)" class="btn btn-primary id">
+              {{ bug.key }}
+            </RouterLink>
+            <RouterLink v-slot="{ href, navigate }" :to="createBugHref" custom>
+              <a :href="href" class="btn" :class="{ 'btn-primary': currentCase.bugs.length === 0 }" @click="openBugForm($event, navigate)">
+                Create bug
+              </a>
+            </RouterLink>
+          </template>
+        </div>
 
         <div
           v-if="currentCase.conflict"
           class="alert plate conflict-alert"
           role="alert"
         >
-          {{ conflictMessage(currentCase.conflict) }}
+          <MixedText :text="conflictMessage(currentCase.conflict)" />
         </div>
 
         <div v-if="!isClosed" class="controls-footer">
@@ -937,7 +877,7 @@ onBeforeUnmount(() => {
       <!-- What was just done stands on the result sign, so it is seen without scrolling -->
       <div class="dock" :class="{ 'has-sign': hasSign }" :aria-busy="currentCase?.saving ? 'true' : undefined">
         <div class="dock-line" :class="{ 'is-empty': !announcement && !lastUndo }">
-          <p class="wrap-anywhere" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
+          <p class="wrap-anywhere" aria-live="polite" aria-atomic="true"><MixedText :text="announcement" /></p>
           <button v-if="lastUndo && !isClosed" type="button" class="btn btn-sm" data-undo-btn="true" @click="handleUndo">
             Undo
           </button>
@@ -961,7 +901,7 @@ onBeforeUnmount(() => {
       <template #default="{ index }">
         <span
           class="stop-title run-detail-stop-title wrap-anywhere"
-          :lang="hasThai(caseStates[index]?.title ?? '') ? 'th' : undefined"
+          :lang="langOf(caseStates[index]?.title)"
         >
           {{ caseStates[index]?.title }}
           <span v-if="caseStates[index]?.saving" class="stop-meta muted"> · Saving</span>
@@ -1010,33 +950,6 @@ onBeforeUnmount(() => {
     </div>
   </AppDialog>
 
-  <AppDialog
-    :open="discardDialogOpen"
-    title="Unsaved note"
-    @opened="focusKeepEditing"
-    @close="handleKeepEditing"
-  >
-    <div class="dialog-content">
-      <p>You have an unsaved note on this run. Leave without saving it?</p>
-      <div class="dialog-actions">
-        <button
-          ref="keepEditingRef"
-          type="button"
-          class="btn btn-primary"
-          @click="handleKeepEditing"
-        >
-          Keep editing
-        </button>
-        <button
-          type="button"
-          class="btn"
-          @click="handleConfirmDiscard"
-        >
-          Discard
-        </button>
-      </div>
-    </div>
-  </AppDialog>
 </template>
 
 <style scoped>
@@ -1298,10 +1211,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-}
-
-.bug-count {
-  font-size: var(--font-size-sm);
 }
 
 .conflict-alert {

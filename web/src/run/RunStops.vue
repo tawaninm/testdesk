@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The cases of a run as stops on the line. One Tab stop; the parent moves `current` with the arrow keys. With `places`
+// The cases of a run as stops on the line. One Tab stop; from there arrows, Home and End move `current`. With `places`
 // each stop is put on a point of the stage; without it they are plain rows. The slot is what stands beside a stop.
 import { nextTick, ref, watch } from "vue";
 import type { Point } from "../line/geometry.ts";
@@ -27,6 +27,25 @@ function showCurrent(): void {
   root.value?.querySelector('button[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
+/** Always there, also in a closed run and with the shortcuts of the page turned off (WCAG 2.1.1). */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const last = props.items.length - 1;
+  const targets: Record<string, number> = {
+    ArrowDown: (props.current ?? -1) + 1,
+    ArrowRight: (props.current ?? -1) + 1,
+    ArrowUp: (props.current ?? last + 1) - 1,
+    ArrowLeft: (props.current ?? last + 1) - 1,
+    Home: 0,
+    End: last,
+  };
+  const target = targets[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  event.stopPropagation(); // the page has these keys as well
+  emit("select", Math.min(Math.max(target, 0), last));
+}
+
 function placeOf(index: number): { left: string; top: string } | undefined {
   const point = props.places?.[index];
   return point && { left: `${point[0]}px`, top: `${point[1]}px` };
@@ -45,7 +64,7 @@ defineExpose({ focusCurrent, showCurrent });
 </script>
 
 <template>
-  <ol ref="root" :aria-label="label">
+  <ol ref="root" :aria-label="label" @keydown="onKeydown">
     <li
       v-for="(item, i) in items"
       :key="item.id"

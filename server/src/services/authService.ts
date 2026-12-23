@@ -17,6 +17,7 @@ import {
   takeSignupAttempt,
   type LoginAttemptStats,
 } from "../repositories/authRepository.ts";
+import { isUniqueViolation } from "../rows.ts";
 
 export type SignupInput = components["schemas"]["SignupInput"];
 export type LoginInput = components["schemas"]["LoginInput"];
@@ -43,8 +44,6 @@ const DUMMY_PASSWORD_HASH =
   "$argon2id$v=19$m=65536,t=3,p=4$ca0U/hXGH4cE/haUsS1tNg$NQWTEr3ctcWlXm10LBdDsW1iKEH6Nf2u+UmFkLQijcs";
 
 const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
-const PG_UNIQUE_VIOLATION = "23505";
-
 export function hashSessionToken(sid: string): Buffer {
   return createHash("sha256").update(sid).digest();
 }
@@ -103,10 +102,6 @@ function computeRetryAfterSeconds(stats: LoginAttemptStats): number | null {
 
 function withinWindow(seconds: number): number {
   return Math.min(RATE_LIMIT_WINDOW_SECONDS, Math.max(1, Math.ceil(seconds)));
-}
-
-function isUniqueViolation(err: unknown): boolean {
-  return Boolean(err && typeof err === "object" && (err as { code?: unknown }).code === PG_UNIQUE_VIOLATION);
 }
 
 export interface AuthResult {

@@ -81,12 +81,6 @@ export class RateLimitedError extends AppError {
   }
 }
 
-export class NotImplementedError extends AppError {
-  constructor(message = "not implemented") {
-    super(501, "not_implemented", message);
-  }
-}
-
 export class ServiceUnavailableError extends AppError {
   constructor(message = "Service temporarily unavailable", cause?: unknown) {
     super(503, "service_unavailable", message, { cause });

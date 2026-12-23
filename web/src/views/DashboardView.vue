@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { api, ApiError, type Dashboard, type Severity } from "../api/client.ts";
 import AsyncState from "../components/AsyncState.vue";
+import { langOf } from "../components/lang.ts";
+import MixedText from "../components/MixedText.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { formatActivitySentence } from "../dashboard/activity.ts";
 import { countsInWords, wholePercent } from "../run/results.ts";
@@ -176,7 +178,7 @@ onBeforeUnmount(() => {
               data-stop
             >
               <div class="run-info">
-                <RouterLink :to="runPath(item.id)" class="run-name wrap-anywhere">{{ item.name }}</RouterLink>
+                <RouterLink :to="runPath(item.id)" class="run-name wrap-anywhere" :lang="langOf(item.name)">{{ item.name }}</RouterLink>
                 <p class="run-counts muted">{{ countsInWords(item.counts) }}</p>
               </div>
               <div class="run-metric" :class="{ 'is-empty': item.passRate === null }">
@@ -205,7 +207,7 @@ onBeforeUnmount(() => {
               :key="`${item.at}-${item.kind}-${index}`"
               class="activity-row"
             >
-              <span class="activity-text wrap-anywhere">{{ formatActivitySentence(item) }}</span>{{ " " }}<time :datetime="item.at" class="activity-time muted">{{ formatDateTime(item.at) }}</time>
+              <span class="activity-text wrap-anywhere"><MixedText :text="formatActivitySentence(item)" /></span>{{ " " }}<time :datetime="item.at" class="activity-time muted">{{ formatDateTime(item.at) }}</time>
             </li>
           </ol>
         </section>

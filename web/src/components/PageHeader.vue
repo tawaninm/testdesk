@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The title of a page, next to its line. Actions go on the right.
 import { onMounted, ref } from "vue";
+import { langOf } from "./lang.ts";
 
 defineProps<{ title: string }>();
 
@@ -20,7 +21,7 @@ defineExpose({ focus });
 
 <template>
   <div class="page-header">
-    <h1 ref="heading" tabindex="-1" class="wrap-anywhere">{{ title }}</h1>
+    <h1 ref="heading" tabindex="-1" class="wrap-anywhere" :lang="langOf(title)">{{ title }}</h1>
     <div v-if="$slots.actions" class="page-header-actions"><slot name="actions" /></div>
   </div>
 </template>

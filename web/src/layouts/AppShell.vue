@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
+import { langOf } from "../components/lang.ts";
 import { centreOf, type Point } from "../line/geometry.ts";
 import LineRoute from "../line/LineRoute.vue";
 import { projectLine } from "../line/project-line.ts";
@@ -8,10 +9,14 @@ import { useRedraw } from "../line/use-redraw.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useUnsavedStore } from "../stores/unsaved.ts";
+import SessionEndedDialog from "../unsaved/SessionEndedDialog.vue";
+import UnsavedDialog from "../unsaved/UnsavedDialog.vue";
 
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
+const unsaved = useUnsavedStore();
 const route = useRoute();
 const router = useRouter();
 
@@ -77,11 +82,10 @@ function isNavActive(item: NavItem): boolean {
   return route.path === item.to || route.path.startsWith(`${item.to}/`);
 }
 
-function handleProjectChange(event: Event): void {
+async function handleProjectChange(event: Event): Promise<void> {
   const target = event.target as HTMLSelectElement;
-  if (target.value) {
-    void router.push(`/projects/${encodeURIComponent(target.value)}`);
-  }
+  if (target.value) await router.push(`/projects/${encodeURIComponent(target.value)}`);
+  target.value = selectedProjectId.value; // after "Keep editing" the page is still the old project
 }
 
 // The nav is the line, and the page hangs from its own stop. Where that stop is decides where the content starts
@@ -130,13 +134,15 @@ const redraw = useRedraw(draw, () => [shell.value, main.value]);
 watch([() => route.path, showProjectNav], redraw, { flush: "post" });
 
 async function handleLogout(): Promise<void> {
-  if (loggingOut.value) return;
+  if (loggingOut.value || !(await unsaved.confirmLeave())) return;
   loggingOut.value = true;
   try {
     await auth.logout();
     projectsStore.reset();
     toast.clear();
     await router.push({ name: "login" });
+  } catch {
+    toast.announce("Could not log out. Please try again.", "error");
   } finally {
     loggingOut.value = false;
   }
@@ -158,10 +164,10 @@ async function handleLogout(): Promise<void> {
           @change="handleProjectChange"
         >
           <option value="" disabled>Select project</option>
-          <option v-for="proj in switcherOptions" :key="proj.id" :value="proj.id">{{ proj.name }}</option>
+          <option v-for="proj in switcherOptions" :key="proj.id" :value="proj.id" :lang="langOf(proj.name)">{{ proj.name }}</option>
         </select>
       </div>
-      <span class="user-name muted">{{ auth.user?.displayName }}</span>
+      <span class="user-name muted" :lang="langOf(auth.user?.displayName)">{{ auth.user?.displayName }}</span>
       <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
     </header>
     <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
@@ -183,6 +189,8 @@ async function handleLogout(): Promise<void> {
     <main ref="main">
       <RouterView />
     </main>
+    <UnsavedDialog />
+    <SessionEndedDialog />
   </div>
 </template>
 

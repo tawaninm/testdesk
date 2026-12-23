@@ -15,6 +15,7 @@ export interface BugRow {
   severity: Severity;
   status: BugStatus;
   runCaseId: string | null;
+  runId: string | null;
   caseTitle: string | null;
   createdBy: string;
   createdAt: Date | string;
@@ -65,14 +66,6 @@ export interface OpenBugsSeverityCountRow {
 
 type QueryExecutor = Pool | PoolClient;
 
-const PG_UNIQUE_VIOLATION = "23505";
-
-export function isUniqueViolation(err: unknown): boolean {
-  return Boolean(
-    err && typeof err === "object" && (err as { code?: unknown }).code === PG_UNIQUE_VIOLATION,
-  );
-}
-
 export async function findBugByIdempotencyKey(
   executor: QueryExecutor,
   projectId: string,
@@ -89,6 +82,7 @@ export async function findBugByIdempotencyKey(
        b.severity,
        b.status,
        b.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        u.display_name AS "createdBy",
        b.created_at AS "createdAt",
@@ -188,6 +182,7 @@ export async function createBugRow(
        i.severity,
        i.status,
        i.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        u.display_name AS "createdBy",
        i.created_at AS "createdAt",
@@ -261,6 +256,7 @@ export async function listProjectBugs(
        b.severity,
        b.status,
        b.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        u.display_name AS "createdBy",
        b.created_at AS "createdAt",
@@ -294,6 +290,7 @@ export async function findBugById(
        b.severity,
        b.status,
        b.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        u.display_name AS "createdBy",
        b.created_at AS "createdAt",
@@ -374,6 +371,7 @@ export async function updateBugById(
        u.severity,
        u.status,
        u.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        usr.display_name AS "createdBy",
        u.created_at AS "createdAt",
@@ -459,6 +457,7 @@ export async function transitionBugStatusById(
        u.severity,
        u.status,
        u.run_case_id AS "runCaseId",
+       rc.run_id AS "runId",
        rc.title AS "caseTitle",
        usr.display_name AS "createdBy",
        u.created_at AS "createdAt",

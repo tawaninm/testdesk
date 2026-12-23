@@ -151,6 +151,7 @@ describe("new run", () => {
         field("Name").type("Left early");
         button("Start run").click();
         cy.contains("nav a", "Members").click();
+        cy.get("dialog[open]").within(() => button("Discard").click());
         cy.wait("@create");
         cy.wait(500); // time for a wrong redirect to happen
         cy.location("pathname").should("eq", `/projects/${project.id}/members`);

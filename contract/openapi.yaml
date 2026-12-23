@@ -913,7 +913,7 @@ components:
 
     RunCase:
       type: object
-      required: [id, caseId, title, preconditions, steps, expectedResult, priority, result, note, version, updatedBy, updatedAt]
+      required: [id, caseId, title, preconditions, steps, expectedResult, priority, result, note, version, updatedBy, updatedAt, bugs]
       properties:
         id: { type: string, format: uuid }
         caseId: { type: [string, 'null'], format: uuid, description: Null if the source case was deleted for good }
@@ -929,9 +929,15 @@ components:
         version: { type: integer, minimum: 0 }
         updatedBy: { type: [string, 'null'], description: Display name }
         updatedAt: { type: string, format: date-time }
-        bugIds:
+        bugs:
           type: array
-          items: { type: string, format: uuid }
+          description: The bugs reported from this result, oldest first
+          items:
+            type: object
+            required: [id, key]
+            properties:
+              id: { type: string, format: uuid }
+              key: { type: string, examples: [BUG-7] }
 
     RunDetail:
       allOf:
@@ -968,7 +974,7 @@ components:
 
     Bug:
       type: object
-      required: [id, key, title, stepsToReproduce, expected, actual, severity, status, runCaseId, caseTitle, createdBy, createdAt, updatedAt, allowedTransitions]
+      required: [id, key, title, stepsToReproduce, expected, actual, severity, status, runCaseId, runId, caseTitle, createdBy, createdAt, updatedAt, allowedTransitions]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, examples: [BUG-7] }
@@ -979,6 +985,7 @@ components:
         severity: { $ref: '#/components/schemas/Severity' }
         status: { $ref: '#/components/schemas/BugStatus' }
         runCaseId: { type: [string, 'null'], format: uuid }
+        runId: { type: [string, 'null'], format: uuid, description: The run of runCaseId }
         caseTitle: { type: [string, 'null'] }
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }

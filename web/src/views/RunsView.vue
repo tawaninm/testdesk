@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from "vue-rout
 import { api, ApiError, type RunSummary } from "../api/client.ts";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { countsInWords, wholePercent } from "../run/results.ts";
 import { useProjectsStore } from "../stores/projects.ts";
@@ -151,7 +152,7 @@ watch(
           caption="Test runs"
         >
           <template #cell-name="{ row }">
-            <RouterLink :to="runPath(row.id)" class="run-title">{{ row.name }}</RouterLink>
+            <RouterLink :to="runPath(row.id)" class="run-title" :lang="langOf(row.name)">{{ row.name }}</RouterLink>
             <span class="run-counts muted">{{ countsInWords(row.counts) }}</span>
           </template>
 
@@ -160,7 +161,7 @@ watch(
           </template>
 
           <template #cell-createdBy="{ row }">
-            <span class="started-by">{{ row.createdBy }}</span>
+            <span class="started-by" :lang="langOf(row.createdBy)">{{ row.createdBy }}</span>
           </template>
 
           <template #cell-createdAt="{ row }">

@@ -32,7 +32,7 @@ export interface RunCaseRow {
   updatedBy: string | null;
   updatedAt: Date | string;
   position: number;
-  bugIds: string[];
+  bugs: { id: string; key: string }[];
 }
 
 export interface RunDetailRow {
@@ -126,7 +126,7 @@ async function findRunCaseRows(
     `WITH run_bugs AS (
        SELECT
          b.run_case_id,
-         array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC) AS bug_ids
+         json_agg(json_build_object('id', b.id, 'key', 'BUG-' || b.bug_no) ORDER BY b.bug_no) AS bugs
        FROM bugs b
        JOIN run_cases rc ON rc.id = b.run_case_id
        WHERE rc.run_id = $1
@@ -148,7 +148,7 @@ async function findRunCaseRows(
        u.display_name AS "updatedBy",
        rc.updated_at AS "updatedAt",
        rc.position,
-       COALESCE(rb.bug_ids, ARRAY[]::text[]) AS "bugIds"
+       COALESCE(rb.bugs, '[]') AS bugs
      FROM run_cases rc
      LEFT JOIN users u ON u.id = rc.updated_by
      LEFT JOIN run_bugs rb ON rb.run_case_id = rc.id
@@ -182,14 +182,14 @@ async function findRunCaseRow(
        rc.position,
        COALESCE(
          (
-           SELECT array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC)
+           SELECT json_agg(json_build_object('id', b.id, 'key', 'BUG-' || b.bug_no) ORDER BY b.bug_no)
            FROM bugs b
            WHERE b.run_case_id = rc.id
              AND b.project_id = $3
              AND b.deleted_at IS NULL
          ),
-         ARRAY[]::text[]
-       ) AS "bugIds"
+         '[]'
+       ) AS bugs
      FROM run_cases rc
      LEFT JOIN users u ON u.id = rc.updated_by
      WHERE rc.id = $1
@@ -280,7 +280,7 @@ export async function createRunWithCases(
            NULL::text AS "updatedBy",
            updated_at AS "updatedAt",
            position,
-           ARRAY[]::text[] AS "bugIds"`,
+           '[]'::json AS bugs`,
         [run.id, input.caseIds, input.projectId],
       );
 
@@ -489,14 +489,14 @@ export async function updateRunCaseResult(
        u.position,
        COALESCE(
          (
-           SELECT array_agg(b.id::text ORDER BY b.created_at ASC, b.bug_no ASC, b.id ASC)
+           SELECT json_agg(json_build_object('id', b.id, 'key', 'BUG-' || b.bug_no) ORDER BY b.bug_no)
            FROM bugs b
            WHERE b.run_case_id = u.id
              AND b.project_id = $7
              AND b.deleted_at IS NULL
          ),
-         ARRAY[]::text[]
-       ) AS "bugIds"
+         '[]'
+       ) AS bugs
      FROM updated u
      LEFT JOIN users usr ON usr.id = u."updatedById"
      LEFT JOIN test_cases tc ON tc.id = u."caseId"`,

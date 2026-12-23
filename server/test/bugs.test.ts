@@ -27,12 +27,13 @@ describe("bugs", () => {
       status: "open",
       severity: "major",
       runCaseId: failed.id,
+      runId: run.id,
       caseTitle: tc.title,
       createdBy: "Bug reporter",
       allowedTransitions: ["in_progress"],
     });
     const detail = ok<S["RunDetail"]>(await client.get(`/projects/${p.id}/runs/${run.id}`), 200);
-    expect(detail.cases.find((c) => c.id === failed.id)!.bugIds).toEqual([bug.id]);
+    expect(detail.cases.find((c) => c.id === failed.id)!.bugs).toEqual([{ id: bug.id, key: "BUG-1" }]);
   });
 
   it("the same Idempotency-Key twice returns the first bug with 200 and stores one row", async () => {
@@ -89,7 +90,7 @@ describe("bugs", () => {
 
 // Added for C6: BUG-n keys under parallel creates, Idempotency-Key rules, runCaseId must be a run case
 // of this project, filing from a closed run, concurrency case 3 (two transitions at once from fixed),
-// scoping (A01), edit and soft delete, list filters, and bugIds on run cases.
+// scoping (A01), edit and soft delete, list filters, and bugs on run cases.
 describe("keys and idempotency", () => {
   it("10 bugs created at once get BUG-1 to BUG-10 with no repeats or gaps", async () => {
     const { create } = await failedCase();
@@ -154,15 +155,15 @@ describe("runCaseId", () => {
     expectError(await create(bugInput({ runCaseId: passed.id })), 409, "not_failed");
   });
 
-  it("bugIds lists every live bug of a run case and is [] for a case with none", async () => {
+  it("bugs lists every live bug of a run case and is [] for a case with none", async () => {
     const { client, p, run, failed, passed, create } = await failedCase();
     const a = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id })), 201);
     const b = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id, title: "Second symptom" })), 201);
     const c = ok<S["Bug"]>(await create(bugInput({ runCaseId: failed.id, title: "Deleted later" })), 201);
     ok(await client.delete(`/projects/${p.id}/bugs/${c.id}`), 204);
     const detail = ok<S["RunDetail"]>(await client.get(`/projects/${p.id}/runs/${run.id}`), 200);
-    expect([...detail.cases.find((x) => x.id === failed.id)!.bugIds!].sort()).toEqual([a.id, b.id].sort());
-    expect(detail.cases.find((x) => x.id === passed.id)!.bugIds).toEqual([]);
+    expect(detail.cases.find((x) => x.id === failed.id)!.bugs).toEqual([{ id: a.id, key: "BUG-1" }, { id: b.id, key: "BUG-2" }]);
+    expect(detail.cases.find((x) => x.id === passed.id)!.bugs).toEqual([]);
   });
 });
 

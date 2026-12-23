@@ -577,7 +577,13 @@ export interface components {
             updatedBy: string | null;
             /** Format: date-time */
             updatedAt: string;
-            bugIds?: string[];
+            /** @description The bugs reported from this result, oldest first */
+            bugs: {
+                /** Format: uuid */
+                id: string;
+                /** @example BUG-7 */
+                key: string;
+            }[];
         };
         RunDetail: components["schemas"]["RunSummary"] & {
             cases: components["schemas"]["RunCase"][];
@@ -611,6 +617,11 @@ export interface components {
             status: components["schemas"]["BugStatus"];
             /** Format: uuid */
             runCaseId: string | null;
+            /**
+             * Format: uuid
+             * @description The run of runCaseId
+             */
+            runId: string | null;
             caseTitle: string | null;
             createdBy: string;
             /** Format: date-time */

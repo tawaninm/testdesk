@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useToastStore } from "../stores/toast.ts";
+import MixedText from "./MixedText.vue";
 
 const toast = useToastStore();
 </script>
@@ -10,7 +11,7 @@ const toast = useToastStore();
       v-if="toast.message"
       class="live-toast plate"
     >
-      <p class="wrap-anywhere">{{ toast.message }}</p>
+      <p class="wrap-anywhere"><MixedText :text="toast.message" /></p>
       <button
         type="button"
         class="btn btn-sm"

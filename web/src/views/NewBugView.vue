@@ -15,12 +15,12 @@ import {
   type BugFieldName,
   type BugFormValues,
 } from "../bugs/bugs.ts";
-import { useUnsavedGuard } from "../bugs/useUnsavedGuard.ts";
-import AppDialog from "../components/AppDialog.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 interface LinkedCaseInfo {
   title: string;
@@ -73,16 +73,10 @@ const isDirty = computed(
   () => serializeBugForm(formValues.value) !== serializeBugForm(baselineValues.value),
 );
 
-const {
-  discardDialogOpen,
-  keepEditingRef,
-  focusKeepEditing,
-  handleKeepEditing,
-  handleConfirmDiscard,
-  allowNextNavigation,
-  resetAllowLeave,
-} = useUnsavedGuard({
+const { allowNextNavigation, resetAllowLeave } = useUnsavedGuard({
   isDirty,
+  title: "Discard your bug report?",
+  message: "You have unsaved text in this bug report. Leaving now will discard it.",
   onDiscard: () => {
     baselineValues.value = { ...formValues.value };
   },
@@ -314,7 +308,7 @@ onBeforeUnmount(() => {
 
       <p v-else-if="linkedCase" class="linked-case stop-line" data-stop>
         <span class="muted">From case: </span>
-        <RouterLink :to="linkedCase.href" class="linked-case-link wrap-anywhere">
+        <RouterLink :to="linkedCase.href" class="linked-case-link wrap-anywhere" :lang="langOf(linkedCase.title)">
           {{ linkedCase.title }}
         </RouterLink>
       </p>
@@ -343,30 +337,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </form>
-
-    <AppDialog
-      :open="discardDialogOpen"
-      title="Discard your bug report?"
-      @opened="focusKeepEditing"
-      @close="handleKeepEditing"
-    >
-      <div class="dialog-content">
-        <p>You have unsaved text in this bug report. Leaving now will discard it.</p>
-        <div class="dialog-actions">
-          <button
-            ref="keepEditingRef"
-            type="button"
-            class="btn btn-primary"
-            @click="handleKeepEditing"
-          >
-            Keep editing
-          </button>
-          <button type="button" class="btn" @click="handleConfirmDiscard">
-            Discard
-          </button>
-        </div>
-      </div>
-    </AppDialog>
   </div>
 </template>
 

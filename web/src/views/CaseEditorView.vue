@@ -1,12 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import {
-  onBeforeRouteLeave,
-  onBeforeRouteUpdate,
-  RouterLink,
-  useRoute,
-  useRouter,
-} from "vue-router";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import {
   api,
   ApiError,
@@ -19,10 +13,11 @@ import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
-import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 interface EditableStep {
   uid: number;
@@ -56,7 +51,6 @@ const TAG_MAX = 50;
 
 const route = useRoute();
 const router = useRouter();
-const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
 
@@ -106,11 +100,6 @@ const deleteError = ref("");
 const deleteCancelRef = ref<HTMLButtonElement | null>(null);
 let deleteInFlight = false;
 
-const discardDialogOpen = ref(false);
-const keepEditingRef = ref<HTMLButtonElement | null>(null);
-let pendingDiscardResolve: ((discard: boolean) => void) | null = null;
-let allowLeaveOnce = false;
-
 const baselineSnapshot = ref("");
 /** The case as this form last got it or sent it. Only what differs is sent, so a save never puts old text over somebody else's. */
 let baselineCase: TestCasePatch = {};
@@ -129,6 +118,15 @@ function serializeFormState(): string {
 const isDirty = computed(
   () => status.value === "ready" && serializeFormState() !== baselineSnapshot.value,
 );
+
+const { allowNextNavigation, resetAllowLeave } = useUnsavedGuard({
+  isDirty,
+  title: "Discard your changes?",
+  message: "You have unsaved changes to this test case. Leaving now will discard them.",
+  onDiscard: () => {
+    baselineSnapshot.value = serializeFormState();
+  },
+});
 
 const pageTitle = computed(() => {
   if (status.value === "not_found") return "Test case not found";
@@ -495,13 +493,12 @@ async function handleSave(event: Event): Promise<void> {
     }
 
     if (wasNew) {
-      handleKeepEditing(); // an open "Discard?" belongs to a navigation this replace cancels
-      allowLeaveOnce = true;
+      allowNextNavigation();
       await router.replace({
         name: "project-case-detail",
         params: { projectId: projectId.value, caseId: saved.id },
       });
-      allowLeaveOnce = false;
+      resetAllowLeave();
     }
   } catch (err) {
     if (err instanceof ApiError) {
@@ -555,7 +552,7 @@ async function handleConfirmDelete(): Promise<void> {
       if (!(err instanceof ApiError && err.status === 404)) throw err;
     });
     deleteDialogOpen.value = false;
-    allowLeaveOnce = true;
+    allowNextNavigation();
     baselineSnapshot.value = serializeFormState();
     toast.announce(`Deleted ${target.title}`);
     await router.push(casesListPath.value);
@@ -568,77 +565,8 @@ async function handleConfirmDelete(): Promise<void> {
   }
 }
 
-function focusKeepEditing(): void {
-  keepEditingRef.value?.focus();
-}
-
-function askDiscard(): Promise<boolean> {
-  if (pendingDiscardResolve) {
-    pendingDiscardResolve(false);
-    pendingDiscardResolve = null;
-  }
-  discardDialogOpen.value = true;
-  return new Promise<boolean>((resolve) => {
-    pendingDiscardResolve = resolve;
-  });
-}
-
-function handleKeepEditing(): void {
-  discardDialogOpen.value = false;
-  const resolve = pendingDiscardResolve;
-  pendingDiscardResolve = null;
-  resolve?.(false);
-}
-
-function handleConfirmDiscard(): void {
-  discardDialogOpen.value = false;
-  const resolve = pendingDiscardResolve;
-  pendingDiscardResolve = null;
-  resolve?.(true);
-}
-
-async function guardNavigation(): Promise<boolean> {
-  if (!auth.user || allowLeaveOnce || !isDirty.value) {
-    allowLeaveOnce = false;
-    return true;
-  }
-  const discard = await askDiscard();
-  if (discard) {
-    baselineSnapshot.value = serializeFormState();
-  }
-  return discard;
-}
-
-onBeforeRouteLeave(() => guardNavigation());
-
-onBeforeRouteUpdate((to, from) => {
-  if (
-    to.name === from.name &&
-    to.params.projectId === from.params.projectId &&
-    to.params.caseId === from.params.caseId
-  ) {
-    return true;
-  }
-  return guardNavigation();
-});
-
-function handleBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!isDirty.value) return;
-  event.preventDefault();
-  event.returnValue = "";
-}
-
-onMounted(() => {
-  window.addEventListener("beforeunload", handleBeforeUnload);
-});
-
 onBeforeUnmount(() => {
   left = true;
-  window.removeEventListener("beforeunload", handleBeforeUnload);
-  if (pendingDiscardResolve) {
-    pendingDiscardResolve(false);
-    pendingDiscardResolve = null;
-  }
 });
 </script>
 
@@ -675,6 +603,7 @@ onBeforeUnmount(() => {
           <input
             :id="inputId"
             v-model="title"
+            :lang="langOf(title)"
             type="text"
             class="input"
             :aria-invalid="invalid ? 'true' : undefined"
@@ -696,6 +625,7 @@ onBeforeUnmount(() => {
           <textarea
             :id="inputId"
             v-model="preconditions"
+            :lang="langOf(preconditions)"
             rows="3"
             class="textarea"
             :aria-invalid="invalid ? 'true' : undefined"
@@ -764,6 +694,7 @@ onBeforeUnmount(() => {
                     <textarea
                       :id="inputId"
                       v-model="s.action"
+                      :lang="langOf(s.action)"
                       rows="2"
                       class="textarea"
                       :aria-invalid="invalid ? 'true' : undefined"
@@ -782,6 +713,7 @@ onBeforeUnmount(() => {
                     <textarea
                       :id="inputId"
                       v-model="s.expected"
+                      :lang="langOf(s.expected)"
                       rows="2"
                       class="textarea"
                       :aria-invalid="invalid ? 'true' : undefined"
@@ -819,6 +751,7 @@ onBeforeUnmount(() => {
           <textarea
             :id="inputId"
             v-model="expectedResult"
+            :lang="langOf(expectedResult)"
             rows="3"
             class="textarea"
             :aria-invalid="invalid ? 'true' : undefined"
@@ -856,6 +789,7 @@ onBeforeUnmount(() => {
             <input
               :id="inputId"
               v-model="tagsInput"
+              :lang="langOf(tagsInput)"
               type="text"
               class="input"
               :aria-invalid="invalid ? 'true' : undefined"
@@ -889,30 +823,6 @@ onBeforeUnmount(() => {
     </form>
 
     <AppDialog
-      :open="discardDialogOpen"
-      title="Discard your changes?"
-      @opened="focusKeepEditing"
-      @close="handleKeepEditing"
-    >
-      <div class="dialog-content">
-        <p>You have unsaved changes to this test case. Leaving now will discard them.</p>
-        <div class="dialog-actions">
-          <button
-            ref="keepEditingRef"
-            type="button"
-            class="btn btn-primary"
-            @click="handleKeepEditing"
-          >
-            Keep editing
-          </button>
-          <button type="button" class="btn" @click="handleConfirmDiscard">
-            Discard
-          </button>
-        </div>
-      </div>
-    </AppDialog>
-
-    <AppDialog
       :open="deleteDialogOpen"
       title="Delete test case?"
       @opened="focusDeleteCancel"
@@ -923,7 +833,8 @@ onBeforeUnmount(() => {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "{{ loadedCase?.title }}" ({{ loadedCase?.key }})? It can be restored for 30 days.
+          Delete "<span :lang="langOf(loadedCase?.title)">{{ loadedCase?.title }}</span>" ({{ loadedCase?.key }})? This cannot be undone.
+          Runs that already have this case keep their copy.
         </p>
         <div class="dialog-actions">
           <button

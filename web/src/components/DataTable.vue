@@ -2,6 +2,7 @@
 // A table on the line of the page: every row is a stop. Columns share one grid (subgrid), so they line up without
 // fixed widths. The explicit roles keep it a table for screen readers although it is laid out as a grid.
 import { computed } from "vue";
+import { langOf } from "./lang.ts";
 
 export interface DataTableColumn<Row = unknown> {
   key: string;
@@ -70,6 +71,7 @@ function cellClass(col: DataTableColumn<T>): Record<string, boolean> {
           :key="col.key"
           role="cell"
           :data-label="col.label"
+          :lang="langOf(col.value?.(row))"
           :class="cellClass(col)"
           :style="{ gridColumn: gridColumn(col) }"
         >

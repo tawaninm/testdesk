@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api, ApiError, type RunType, type TestCase } from "../api/client.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
+import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 const RUN_TYPES: readonly RunType[] = ["regression", "smoke", "uat"];
 const NAME_MAX = 200;
@@ -24,6 +26,7 @@ const projectId = computed(() => {
 });
 
 const runsListPath = computed(() => `/projects/${encodeURIComponent(projectId.value)}/runs`);
+const newCasePath = computed(() => `/projects/${encodeURIComponent(projectId.value)}/cases/new`);
 
 const name = ref("");
 const runType = ref<RunType>("regression");
@@ -42,11 +45,29 @@ const searchQuery = ref("");
 const searching = ref(false);
 const searchError = ref("");
 const searchHits = ref<TestCase[]>([]);
-const hasSearched = ref(false);
+/** How many cases match in all; null until the first answer. */
+const hitsTotal = ref<number | null>(null);
+const hitsPage = ref(1);
+const hitsQuery = ref("");
 
 const availableHits = computed(() =>
   searchHits.value.filter((tc) => !chosenIdSet.value.has(tc.id)),
 );
+
+/** The cases that came with the link; picking them again takes one click, so they alone are nothing to lose. */
+const prefilledIds = ref<string[]>([]);
+const isDirty = computed(
+  () => name.value.trim() !== "" || chosenCases.value.map((c) => c.id).join() !== prefilledIds.value.join(),
+);
+const { allowNextNavigation } = useUnsavedGuard({
+  isDirty,
+  title: "Discard this run?",
+  message: "The run has not started. Leaving now will discard its name and the cases you chose.",
+  onDiscard: () => {
+    name.value = "";
+    prefilledIds.value = chosenCases.value.map((c) => c.id);
+  },
+});
 
 const missingMessage = computed(() => {
   const n = missingPrefillCount.value;
@@ -168,6 +189,7 @@ async function loadPrefillCases(): Promise<void> {
     }
   }
   if (additions.length > 0) {
+    prefilledIds.value = additions.map((c) => c.id);
     chosenCases.value = [...chosenCases.value, ...additions];
     casesError.value = "";
   }
@@ -181,70 +203,62 @@ async function loadPrefillCases(): Promise<void> {
 watch(
   [projectId, () => route.query.cases],
   ([nextPid], [prevPid]) => {
-    if (prevPid && nextPid !== prevPid) {
+    if (nextPid !== prevPid) {
       chosenCases.value = [];
+      prefilledIds.value = [];
       searchQuery.value = "";
       searchHits.value = [];
-      hasSearched.value = false;
+      hitsTotal.value = null;
+      void runCaseSearch();
     }
     prefill = loadPrefillCases();
   },
   { immediate: true },
 );
 
-async function runCaseSearch(query: string): Promise<void> {
+/** Page 1 of the cases that match; an empty search lists them all. Page 2 and on are added to the list. */
+async function runCaseSearch(page = 1): Promise<void> {
   const pid = projectId.value;
-  const trimmed = query.trim();
+  if (!pid) return;
+  const query = searchQuery.value.trim();
   const token = ++searchToken;
-
-  if (!pid || !trimmed) {
-    searching.value = false;
-    searchError.value = "";
-    searchHits.value = [];
-    hasSearched.value = false;
-    return;
-  }
-
   searching.value = true;
   searchError.value = "";
 
   try {
-    const res = await api.listCases(pid, { q: trimmed, page: 1 });
+    const res = await api.listCases(pid, { q: query, page });
     if (token !== searchToken || left) return;
-    searchHits.value = res.items;
-    hasSearched.value = true;
+    searchHits.value = page === 1 ? res.items : [...searchHits.value, ...res.items];
+    hitsPage.value = page;
+    hitsQuery.value = query;
+    hitsTotal.value = res.total;
   } catch (err) {
     if (token !== searchToken || left) return;
     if (err instanceof ApiError && err.status === 401) return;
-    searchError.value = "Could not search cases. Please try again.";
+    searchError.value = "Could not load cases. Please try again.";
   } finally {
-    if (token === searchToken) {
-      searching.value = false;
-    }
+    if (token === searchToken) searching.value = false;
   }
 }
 
 function handleSearchInput(): void {
   clearSearchTimer();
-  const q = searchQuery.value;
-  if (!q.trim()) {
-    searchToken += 1;
-    searching.value = false;
-    searchError.value = "";
-    searchHits.value = [];
-    hasSearched.value = false;
-    return;
-  }
-  searchTimer = setTimeout(() => {
-    searchTimer = null;
-    void runCaseSearch(q);
-  }, SEARCH_DEBOUNCE_MS);
+  searchTimer = setTimeout(searchNow, SEARCH_DEBOUNCE_MS);
 }
 
 /** Enter in the search field searches at once; without this it would submit the form and start the run. */
 function searchNow(): void {
   clearSearchTimer();
-  void runCaseSearch(searchQuery.value);
+  void runCaseSearch();
+}
+
+async function addAll(): Promise<void> {
+  const room = MAX_CASES - chosenCases.value.length;
+  const more = availableHits.value;
+  chosenCases.value = [...chosenCases.value, ...more.slice(0, room)];
+  casesError.value = more.length > room ? `A run can include at most ${MAX_CASES} cases` : "";
+  await nextTick();
+  addCasesInputRef.value?.focus(); // the button is gone with the list
 }
 
 async function addCase(tc: TestCase, hitIndex: number): Promise<void> {
@@ -335,6 +349,7 @@ async function createRun(form: EventTarget | null): Promise<void> {
       caseIds: chosenCases.value.map((c) => c.id),
     });
     if (left) return;
+    allowNextNavigation();
     await router.push({
       name: "project-run-detail",
       params: { projectId: pid, runId: created.id },
@@ -359,11 +374,6 @@ async function createRun(form: EventTarget | null): Promise<void> {
   }
 }
 
-onBeforeRouteLeave(() => {
-  left = true;
-  clearSearchTimer();
-});
-
 onBeforeUnmount(() => {
   left = true;
   clearSearchTimer();
@@ -384,6 +394,7 @@ onBeforeUnmount(() => {
           <input
             :id="inputId"
             v-model="name"
+            :lang="langOf(name)"
             type="text"
             class="input"
             :aria-invalid="invalid ? 'true' : undefined"
@@ -445,7 +456,7 @@ onBeforeUnmount(() => {
           >
             <div class="case-row-text">
               <span class="id muted">{{ tc.key }}</span>
-              <span class="case-row-title wrap-anywhere">{{ tc.title }}</span>
+              <span class="case-row-title wrap-anywhere" :lang="langOf(tc.title)">{{ tc.title }}</span>
             </div>
             <button
               type="button"
@@ -459,7 +470,7 @@ onBeforeUnmount(() => {
         </ul>
 
         <p v-else-if="!loadingPrefill" class="muted">
-          No cases chosen yet. Search below to add cases.
+          No cases chosen yet. Add them from the list below.
         </p>
       </section>
 
@@ -470,6 +481,7 @@ onBeforeUnmount(() => {
               :id="inputId"
               ref="addCasesInputRef"
               v-model="searchQuery"
+              :lang="langOf(searchQuery)"
               type="text"
               maxlength="200"
               class="input"
@@ -479,42 +491,57 @@ onBeforeUnmount(() => {
           </template>
         </FormField>
 
-        <p v-if="searching" class="muted" role="status" aria-busy="true">Searching…</p>
-        <p v-else-if="searchError" class="search-error" role="status">{{ searchError }}</p>
-
-        <ul
-          v-else-if="availableHits.length > 0"
-          ref="hitsListRef"
-          class="case-list"
-          aria-label="Matching cases"
-        >
-          <li
-            v-for="(tc, index) in availableHits"
-            :key="tc.id"
-            class="case-row"
-          >
-            <div class="case-row-text">
-              <span class="id muted">{{ tc.key }}</span>
-              <span class="case-row-title wrap-anywhere">{{ tc.title }}</span>
-            </div>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :aria-label="`Add ${tc.title}`"
-              @click="addCase(tc, index)"
-            >
-              Add
-            </button>
-          </li>
-        </ul>
-
-        <p v-else-if="hasSearched && searchQuery.trim()" class="muted">
-          {{
-            searchHits.length > 0
-              ? "All matching cases are already in this run."
-              : "No matching cases."
-          }}
+        <p v-if="searchError" class="search-error" role="status">
+          {{ searchError }}
+          <button type="button" class="btn btn-sm" @click="searchNow">Retry</button>
         </p>
+        <p v-else-if="hitsTotal === null" class="muted" role="status" aria-busy="true">Loading cases…</p>
+
+        <template v-if="hitsTotal !== null">
+          <ul
+            v-if="availableHits.length > 0"
+            ref="hitsListRef"
+            class="case-list is-scrolled"
+            aria-label="Cases to add"
+            :aria-busy="searching ? 'true' : undefined"
+          >
+            <li
+              v-for="(tc, index) in availableHits"
+              :key="tc.id"
+              class="case-row"
+            >
+              <div class="case-row-text">
+                <span class="id muted">{{ tc.key }}</span>
+                <span class="case-row-title wrap-anywhere" :lang="langOf(tc.title)">{{ tc.title }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :aria-label="`Add ${tc.title}`"
+                @click="addCase(tc, index)"
+              >
+                Add
+              </button>
+            </li>
+          </ul>
+          <p v-else-if="searchHits.length > 0" class="muted">
+            {{ hitsQuery ? "All matching cases are already in this run." : "All the cases listed here are in this run." }}
+          </p>
+          <p v-else-if="hitsQuery" class="muted">No matching cases.</p>
+          <p v-else class="muted">
+            This project has no test cases yet. <RouterLink :to="newCasePath">Write your first test case</RouterLink>
+          </p>
+
+          <div v-if="availableHits.length > 0 || searchHits.length < hitsTotal" class="list-actions">
+            <button v-if="availableHits.length > 0" type="button" class="btn" @click="addAll">
+              Add all {{ availableHits.length }}
+            </button>
+            <button v-if="searchHits.length < hitsTotal" type="button" class="btn" :disabled="searching" @click="runCaseSearch(hitsPage + 1)">
+              Show more
+            </button>
+            <p v-if="searchHits.length < hitsTotal" class="muted">Showing {{ searchHits.length }} of {{ hitsTotal }}</p>
+          </div>
+        </template>
       </section>
 
       <div class="form-actions">
@@ -593,6 +620,19 @@ onBeforeUnmount(() => {
 
 .case-list {
   border-top: 1px solid var(--color-rule);
+}
+
+/* Start run stays in reach under a long list */
+.case-list.is-scrolled {
+  max-height: 372px; /* half a row shows that there is more */
+  overflow-y: auto;
+}
+
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .case-row {

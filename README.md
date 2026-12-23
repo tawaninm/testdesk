@@ -81,4 +81,4 @@ File attachments, email and password reset, Jira or GitHub sync, live updates be
 
 ## Sample data
 
-`npm run seed` puts the two demo accounts and their projects back as they were, on the database in `DATABASE_URL`. It replaces everything those two accounts own and leaves other accounts alone. The demo password is public on purpose.
+`npm run seed` puts the two demo accounts and their projects back as they were, on the database in `DATABASE_URL`. It replaces every project that those two accounts own alone. Projects of other people stay, without the demo accounts in them. The demo password is public on purpose.
