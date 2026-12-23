@@ -238,6 +238,17 @@ describe("a request with a token", () => {
     expectError(await program(hers.token).get(cases), 401, "unauthenticated");
   });
 
+  it("does not come back to life when its owner is added to the project again", async () => {
+    const { client, project, cases, user, email, tokens } = await owned();
+    const second = await signup("Mint");
+    ok(await client.post(`/projects/${project.id}/members`, { email: second.email, role: "owner" }), 201);
+    const made = await newToken(client, project.id);
+    ok(await second.client.delete(`/projects/${project.id}/members/${user.id}`), 204);
+    expect(ok<S["ApiToken"][]>(await second.client.get(tokens), 200)).toEqual([]);
+    ok(await second.client.post(`/projects/${project.id}/members`, { email, role: "owner" }), 201);
+    expectError(await program(made.token).get(cases), 401, "unauthenticated");
+  });
+
   it("120 a minute for each token, counted also when they come at once", async () => {
     const { client, project, cases } = await owned();
     const made = await newToken(client, project.id);

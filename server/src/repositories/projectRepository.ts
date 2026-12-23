@@ -126,6 +126,7 @@ export async function listUserProjects(
   pool: Pool,
   userId: string,
   openStatuses: readonly BugStatus[],
+  onlyProjectId?: string,
 ): Promise<ProjectSummaryRow[]> {
   const result = await pool.query<ProjectSummaryRow>(
     `SELECT
@@ -150,8 +151,9 @@ export async function listUserProjects(
      JOIN projects p ON p.id = m.project_id
      WHERE m.user_id = $1
        AND p.deleted_at IS NULL
+       AND ($3::uuid IS NULL OR p.id = $3)
      ORDER BY p.created_at DESC`,
-    [userId, openStatuses],
+    [userId, openStatuses, onlyProjectId ?? null],
   );
   return result.rows;
 }
@@ -266,6 +268,12 @@ export async function deleteMember(
   await client.query(
     `DELETE FROM members
      WHERE project_id = $1 AND user_id = $2`,
+    [projectId, userId],
+  );
+  // Otherwise the tokens would work again on the day this person is added back
+  await client.query(
+    `UPDATE api_tokens SET revoked_at = now()
+     WHERE project_id = $1 AND created_by = $2 AND revoked_at IS NULL`,
     [projectId, userId],
   );
 }
