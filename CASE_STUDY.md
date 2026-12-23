@@ -32,7 +32,7 @@ It was also my first project with Vue and Cypress.
 | Double click on "Create bug" | An idempotency key, so the second request returns the first bug | A retry after a lost answer must not file the bug twice |
 | Someone opens a project they are not in | 404, the same as for a project that does not exist | 403 would confirm that the id is real |
 | Where to count failed logins | In the database | Serverless instances do not share memory |
-| Somebody opened an account with my address before me | When I log in with Google or GitHub it becomes mine, and the old password, sessions and projects are cut off | Otherwise the first person keeps a way into an account I trust |
+| Somebody opened an account with my address before me | When I log in with Google or GitHub it becomes mine, and the old password, sessions and API tokens stop | Otherwise the first person keeps a way into an account I trust |
 | What may an AI assistant do | Read, start runs, record results, report bugs. No tool and no token deletes | Text in a case can tell an assistant to delete things. It cannot do what has no route |
 | Prisma or SQL by hand | SQL by hand | The queries can be read and discussed in the code |
 

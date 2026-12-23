@@ -158,7 +158,7 @@ export interface paths {
          *     3. An account has this email (ignoring case) and it was verified before: the identity is linked to it, nothing else changes.
          *        If another subject of the same provider is linked to it already, the address has a new owner there: no link, `taken`.
          *     4. An account has this email and it was never verified: somebody else may have made it. In one transaction its
-         *        password is removed, its sessions and mail links are deleted, its name becomes the provider's, its email counts as
+         *        password is removed, its sessions and mail links are deleted, its API tokens are revoked, its name becomes the provider's, its email counts as
          *        verified, and the identity is linked.
          *     5. No account: one is made, verified, without a password. Two callbacks at once make one account.
          *

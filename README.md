@@ -68,7 +68,7 @@ docs/                   requirements, screens, test plan (partly in Thai)
 - **Conflicts are shown, not hidden.** Every result carries a version. A save with an old version gets 409 with the current result, and the page shows whose it is and keeps your note.
 - **Filing a bug twice gives one bug.** The form sends an idempotency key, so a double click or a retry after a lost answer does not make a second report.
 - **A project you are not in does not exist.** One middleware guards every project route and answers 404, so an id cannot be used to find out what is there.
-- **An email address counts only after it was verified.** An account that somebody opened with your address and never verified becomes yours when you log in with Google or GitHub: the old password, sessions and projects no longer reach it.
+- **An email address counts only after it was verified.** An account that somebody opened with your address and never verified becomes yours when you log in with Google or GitHub: the old password, sessions and API tokens stop.
 - **A token opens a short list of routes.** Everything else answers 403, so a route added later is closed to programs until somebody opens it. A request with both a cookie and a token is refused.
 - **Rate limiting lives in the database**, because serverless instances do not share memory.
 - **Pass rate = passed / (passed + failed + blocked).** Skipped and untested cases do not count. A run with nothing counted says "no results", not 0%.
