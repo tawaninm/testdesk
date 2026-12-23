@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { withTransaction } from "./projectRepository.ts";
+import { insertEmailToken } from "./verificationRepository.ts";
 
 export interface UserRow {
   id: string;
@@ -24,6 +25,7 @@ export interface CreateUserWithSessionInput {
   passwordHash: string;
   displayName: string;
   sessionHash: Buffer;
+  emailTokenHash?: Buffer;
 }
 
 /**
@@ -51,6 +53,9 @@ export async function createUserWithSession(
        VALUES ($1, $2, now() + interval '7 days')`,
       [input.sessionHash, user.id],
     );
+    if (input.emailTokenHash) {
+      await insertEmailToken(client, input.emailTokenHash, user.id);
+    }
     return user;
   });
 }

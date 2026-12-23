@@ -118,7 +118,13 @@ export function hashPassword(password: string): Promise<string> {
 }
 
 /** Every attempt counts, also one for an address that is taken: the answer 409 tells that the account exists. */
-export async function signupUser(pool: Pool, input: SignupInput, ip: string, limitPerIp: number): Promise<AuthResult> {
+export async function signupUser(
+  pool: Pool,
+  input: SignupInput,
+  ip: string,
+  limitPerIp: number,
+  emailTokenHash?: Buffer,
+): Promise<AuthResult> {
   const waitSeconds = await takeSignupAttempt(pool, ip, limitPerIp);
   if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
 
@@ -132,6 +138,7 @@ export async function signupUser(pool: Pool, input: SignupInput, ip: string, lim
       passwordHash,
       displayName: input.displayName,
       sessionHash,
+      emailTokenHash,
     });
     return { user, sid };
   } catch (err) {
