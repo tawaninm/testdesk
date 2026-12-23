@@ -6,7 +6,7 @@ import { DEMO_USERS } from "../../../shared/demo.ts";
 import type { LogFn } from "../app.ts";
 import { ConflictError, RateLimitedError, UnauthenticatedError } from "../errors.ts";
 import {
-  createSession,
+  createSessionForPassword,
   createUserWithSession,
   deleteExpiredAuthRows,
   deleteLoginAttempt,
@@ -168,7 +168,13 @@ export async function loginUser(
       input.password,
     );
 
-    if (!user || user.passwordHash === null || !passwordMatches) {
+    const sid = generateSessionToken();
+    const loggedIn =
+      passwordMatches &&
+      user?.passwordHash != null &&
+      (await createSessionForPassword(pool, hashSessionToken(sid), user.id, user.passwordHash));
+
+    if (!loggedIn) {
       keepAttempt = true;
       emitFailedLoginLog(log, input.email, ip);
       throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE, "invalid_credentials");
@@ -177,9 +183,6 @@ export async function loginUser(
     await deleteLoginAttempt(pool, attemptId);
     attemptDeleted = true;
 
-    const sid = generateSessionToken();
-    const sessionHash = hashSessionToken(sid);
-    await createSession(pool, sessionHash, user.id);
     await deleteExpiredAuthRows(pool);
 
     return {

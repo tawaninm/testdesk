@@ -199,6 +199,27 @@ describe("AC16 the email belongs to an account that never verified it", () => {
     expect(await mailLinksOf(user.id)).toBe(0);
   });
 
+  // Checking a password takes a tenth of a second, and whoever knows it can always have one check on its way
+  it("R3: a login with the old password that began before the link does not get in after it", async () => {
+    const { user, email } = await signup("Stranger", { verified: false });
+    let owner: Res | undefined;
+    const meanwhile = new Proxy(pool, {
+      get(target, name) {
+        if (name !== "query") return Reflect.get(target, name, target) as unknown;
+        return async (...args: Parameters<typeof pool.query>) => {
+          const found = await target.query(...args) as unknown as { rows: { passwordHash?: string }[] };
+          if (found.rows[0]?.passwordHash) owner ??= await loginWith("google", person(email));
+          return found;
+        };
+      },
+    });
+    const res = await request(createApp({ pool: meanwhile, origin: ORIGIN, ...SOCIAL }))
+      .post("/api/auth/login").set("Origin", ORIGIN).set("X-Forwarded-For", "198.51.100.99").send({ email, password: PASSWORD });
+    ok(await clientOf(owner!).get("/auth/me"), 200);
+    expectError(res, 401, "invalid_credentials");
+    expect((await pool.query("select from sessions where user_id = $1", [user.id])).rowCount).toBe(1);
+  });
+
   // Each of these ends one kind of statement, as a database that goes away in the middle would. Without a transaction
   // one of the two leaves half of it behind, whatever comes first.
   it.each([

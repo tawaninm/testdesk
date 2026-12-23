@@ -65,12 +65,24 @@ export async function findUserByEmail(pool: Pool, email: string): Promise<UserWi
   return result.rows[0] ?? null;
 }
 
-export async function createSession(pool: Pool, sessionHash: Buffer, userId: string): Promise<void> {
-  await pool.query(
+/**
+ * Starts a session for whoever gave the right password. False when that password is not the account's any more: a login
+ * with Google or GitHub can remove it while it is being checked, and ends the sessions there are at that moment.
+ * FOR SHARE waits for such a login to finish.
+ */
+export async function createSessionForPassword(
+  pool: Pool,
+  sessionHash: Buffer,
+  userId: string,
+  passwordHash: string,
+): Promise<boolean> {
+  const result = await pool.query(
     `INSERT INTO sessions (id, user_id, expires_at)
-     VALUES ($1, $2, now() + interval '7 days')`,
-    [sessionHash, userId],
+     SELECT $1, id, now() + interval '7 days'
+     FROM (SELECT id FROM users WHERE id = $2 AND password_hash = $3 FOR SHARE) AS owner`,
+    [sessionHash, userId, passwordHash],
   );
+  return result.rowCount === 1;
 }
 
 export async function findLiveSessionUser(pool: Pool, sessionHash: Buffer): Promise<UserRow | null> {
