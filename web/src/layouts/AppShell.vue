@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch, type Component } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { langOf } from "../components/lang.ts";
 import { centreOf, type Point } from "../line/geometry.ts";
@@ -15,6 +15,7 @@ import type { TourName } from "../tour/steps.ts";
 import TourGuide from "../tour/TourGuide.vue";
 import SessionEndedDialog from "../unsaved/SessionEndedDialog.vue";
 import UnsavedDialog from "../unsaved/UnsavedDialog.vue";
+import { IconBug, IconCases, IconDashboard, IconDocs, IconLogOut, IconMembers, IconRuns, IconTour } from "../icons.ts";
 
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
@@ -69,6 +70,7 @@ const tourHere = computed<TourName | null>(() => {
 
 interface NavItem {
   name: string;
+  icon: Component;
   to: string;
   exact: boolean;
 }
@@ -78,11 +80,11 @@ const navItems = computed<NavItem[]>(() => {
   if (!id) return [];
   const base = `/projects/${encodeURIComponent(id)}`;
   return [
-    { name: "Dashboard", to: base, exact: true },
-    { name: "Test cases", to: `${base}/cases`, exact: false },
-    { name: "Runs", to: `${base}/runs`, exact: false },
-    { name: "Bugs", to: `${base}/bugs`, exact: false },
-    { name: "Members", to: `${base}/members`, exact: false },
+    { name: "Dashboard", icon: IconDashboard, to: base, exact: true },
+    { name: "Test cases", icon: IconCases, to: `${base}/cases`, exact: false },
+    { name: "Runs", icon: IconRuns, to: `${base}/runs`, exact: false },
+    { name: "Bugs", icon: IconBug, to: `${base}/bugs`, exact: false },
+    { name: "Members", icon: IconMembers, to: `${base}/members`, exact: false },
   ];
 });
 
@@ -179,10 +181,10 @@ async function handleLogout(): Promise<void> {
         </select>
       </div>
       <span class="user-name muted" :lang="langOf(auth.user?.displayName)">{{ auth.user?.displayName }}</span>
-      <RouterLink to="/docs" class="docs-link">Docs</RouterLink>
-      <div class="header-actions">
-        <button v-if="tourHere" type="button" class="btn btn-sm" @click="tour.start(tourHere)">Tour</button>
-        <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
+      <RouterLink to="/docs" class="docs-link"><IconDocs />Docs</RouterLink>
+      <div class="header-actions words-on-phone">
+        <button v-if="tourHere" type="button" class="btn btn-sm" @click="tour.start(tourHere)"><IconTour />Tour</button>
+        <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout"><IconLogOut />Log out</button>
       </div>
     </header>
     <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
@@ -195,7 +197,7 @@ async function handleLogout(): Promise<void> {
               :aria-current="isNavActive(item) ? 'page' : undefined"
               @click="navigate"
             >
-              {{ item.name }}<span class="nav-stop" data-nav-stop />
+              <component :is="item.icon" />{{ item.name }}<span class="nav-stop" data-nav-stop />
             </a>
           </RouterLink>
         </li>
@@ -276,6 +278,13 @@ async function handleLogout(): Promise<void> {
   white-space: nowrap;
 }
 
+.docs-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
 .docs-link:not(:hover) {
   text-decoration: none;
 }
@@ -296,7 +305,9 @@ async function handleLogout(): Promise<void> {
 .nav-link {
   position: relative;
   z-index: 1;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   padding: 2px 0 46px;
   font-size: 1.1875rem;
   text-decoration: none;
@@ -315,7 +326,7 @@ async function handleLogout(): Promise<void> {
 .nav-stop {
   position: absolute;
   bottom: 14px;
-  left: 7px;
+  left: 0.625em; /* the middle of the icon */
   width: 14px;
   height: 14px;
   border-radius: 50%;
@@ -377,6 +388,9 @@ async function handleLogout(): Promise<void> {
   }
 
   .nav-link {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
     padding: 6px 0 38px;
     font-size: clamp(0.75rem, 3.7vw, 0.9375rem);
   }

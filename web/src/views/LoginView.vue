@@ -9,6 +9,7 @@ import FormField from "../components/FormField.vue";
 import { afterLogin } from "../router/return-path.ts";
 import SampleRun from "../run/SampleRun.vue";
 import { useAuthStore } from "../stores/auth.ts";
+import { IconLogIn, IconSignUp } from "../icons.ts";
 
 type AuthMode = "login" | "signup";
 
@@ -270,13 +271,13 @@ async function handleSignup(event: Event): Promise<void> {
           </FormField>
 
           <button type="submit" class="btn btn-primary auth-submit" data-part="send" :disabled="submitting">
-            {{ submitting && mode === "login" ? "Logging in" : "Log in" }}
+            <IconLogIn />{{ submitting && mode === "login" ? "Logging in" : "Log in" }}
           </button>
         </form>
 
         <div class="demo">
           <p>No account? Look around in the sample projects.</p>
-          <div class="demo-buttons">
+          <div class="demo-buttons words-on-phone">
             <button
               v-for="user in DEMO_USERS"
               :key="user.email"
@@ -285,7 +286,7 @@ async function handleSignup(event: Event): Promise<void> {
               :disabled="submitting"
               @click="logIn({ email: user.email, password: DEMO_PASSWORD }, null)"
             >
-              Log in as {{ user.displayName.split(" ")[0] }}
+              <IconLogIn />Log in as {{ user.displayName.split(" ")[0] }}
             </button>
           </div>
           <p class="muted">
@@ -358,7 +359,7 @@ async function handleSignup(event: Event): Promise<void> {
           </FormField>
 
           <button type="submit" class="btn btn-primary auth-submit" data-part="send" :disabled="submitting">
-            {{ submitting && mode === "signup" ? "Signing up" : "Sign up" }}
+            <IconSignUp />{{ submitting && mode === "signup" ? "Signing up" : "Sign up" }}
           </button>
         </form>
       </div>

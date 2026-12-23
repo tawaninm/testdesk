@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute } from "vue-router";
 import PageHeader from "../components/PageHeader.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { useProjectsStore } from "../stores/projects.ts";
+import { IconBack } from "../icons.ts";
 
 const route = useRoute();
 const projectsStore = useProjectsStore();
@@ -35,7 +36,7 @@ onBeforeUnmount(() => {
     <PageHeader title="Project not found" />
     <div class="page-body">
       <p>This project does not exist, or you are not a member of it. Ask its owner to add you.</p>
-      <RouterLink to="/projects" class="btn">Back to projects</RouterLink>
+      <RouterLink to="/projects" class="btn"><IconBack />Back to projects</RouterLink>
     </div>
   </template>
 

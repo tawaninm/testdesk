@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from "vue-router";
 import guide from "virtual:guide";
 import PageHeader from "../components/PageHeader.vue";
 import { useToastStore } from "../stores/toast.ts";
+import { IconCopy, IconFile, IconForward } from "../icons.ts";
 
 const toast = useToastStore();
 const route = useRoute();
@@ -26,13 +27,13 @@ onMounted(() => document.getElementById(route.hash.slice(1))?.scrollIntoView());
   <div class="docs">
     <header class="docs-header">
       <RouterLink to="/projects" class="wordmark">testdesk</RouterLink>
-      <RouterLink to="/projects" class="btn btn-sm">Open the app</RouterLink>
+      <RouterLink to="/projects" class="btn btn-sm"><IconForward />Open the app</RouterLink>
     </header>
     <main class="docs-main">
       <PageHeader :title="guide.title">
         <template #actions>
-          <a href="/docs.md" class="btn">Open Markdown</a>
-          <button type="button" class="btn btn-primary" @click="copy">Copy as Markdown</button>
+          <a href="/docs.md" class="btn"><IconFile />Open Markdown</a>
+          <button type="button" class="btn btn-primary" @click="copy"><IconCopy />Copy as Markdown</button>
         </template>
       </PageHeader>
       <div class="docs-columns">

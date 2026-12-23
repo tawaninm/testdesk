@@ -14,6 +14,7 @@ import { refocus } from "../components/refocus.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { IconCancel, IconDelete, IconRemoveMember, IconSignUp } from "../icons.ts";
 
 
 const auth = useAuthStore();
@@ -243,7 +244,7 @@ async function handleDeleteProject(): Promise<void> {
       </div>
       <div class="add-member-action">
         <button type="submit" class="btn btn-primary" :disabled="adding">
-          {{ adding ? "Adding" : "Add member" }}
+          <IconSignUp />{{ adding ? "Adding" : "Add member" }}
         </button>
       </div>
     </form>
@@ -270,7 +271,7 @@ async function handleDeleteProject(): Promise<void> {
             class="btn btn-sm"
             @click="openRemoveDialog(row)"
           >
-            Remove <span class="sr-only">{{ row.displayName }}</span>
+            <IconRemoveMember />Remove <span class="sr-only">{{ row.displayName }}</span>
           </button>
         </template>
       </DataTable>
@@ -279,7 +280,7 @@ async function handleDeleteProject(): Promise<void> {
     <section v-if="isOwner" class="delete-project" aria-labelledby="delete-project-heading">
       <h2 id="delete-project-heading" class="stop-line" data-stop>Delete this project</h2>
       <p class="muted">Its test cases, runs and bugs go with it, for every member.</p>
-      <button type="button" class="btn" @click="openDeleteDialog">Delete project</button>
+      <button type="button" class="btn" @click="openDeleteDialog"><IconDelete />Delete project</button>
     </section>
 
     <AppDialog
@@ -303,9 +304,9 @@ async function handleDeleteProject(): Promise<void> {
           Their results and bugs stay in the project.
         </p>
         <div class="dialog-actions">
-          <button ref="removeCancelRef" type="button" class="btn" :disabled="removing" @click="closeRemoveDialog">Cancel</button>
+          <button ref="removeCancelRef" type="button" class="btn" :disabled="removing" @click="closeRemoveDialog"><IconCancel />Cancel</button>
           <button type="button" class="btn btn-primary" :disabled="removing" @click="handleRemove">
-            {{ removing ? "Removing" : "Remove" }}
+            <IconRemoveMember />{{ removing ? "Removing" : "Remove" }}
           </button>
         </div>
       </div>
@@ -327,9 +328,9 @@ async function handleDeleteProject(): Promise<void> {
           with all its test cases, runs and bugs, for every member? This cannot be undone.
         </p>
         <div class="dialog-actions">
-          <button ref="deleteCancelRef" type="button" class="btn" :disabled="deleting" @click="closeDeleteDialog">Cancel</button>
+          <button ref="deleteCancelRef" type="button" class="btn" :disabled="deleting" @click="closeDeleteDialog"><IconCancel />Cancel</button>
           <button type="button" class="btn btn-primary" :disabled="deleting" @click="handleDeleteProject">
-            {{ deleting ? "Deleting" : "Delete project" }}
+            <IconDelete />{{ deleting ? "Deleting" : "Delete project" }}
           </button>
         </div>
       </div>

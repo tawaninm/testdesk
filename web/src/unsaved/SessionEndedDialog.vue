@@ -7,6 +7,7 @@ import AppDialog from "../components/AppDialog.vue";
 import FormField from "../components/FormField.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { IconCancel, IconLogIn } from "../icons.ts";
 
 const auth = useAuthStore();
 const toast = useToastStore();
@@ -62,8 +63,8 @@ async function logIn(): Promise<void> {
         </template>
       </FormField>
       <div class="dialog-actions">
-        <button type="button" class="btn" :disabled="sending" @click="auth.sessionEnded = false">Not now</button>
-        <button type="submit" class="btn btn-primary" :disabled="sending">{{ sending ? "Logging in" : "Log in" }}</button>
+        <button type="button" class="btn" :disabled="sending" @click="auth.sessionEnded = false"><IconCancel />Not now</button>
+        <button type="submit" class="btn btn-primary" :disabled="sending"><IconLogIn />{{ sending ? "Logging in" : "Log in" }}</button>
       </div>
     </form>
   </AppDialog>

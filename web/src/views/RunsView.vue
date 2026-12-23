@@ -8,6 +8,7 @@ import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { countsInWords, RUN_TYPE_LABEL, wholePercent } from "../run/results.ts";
 import { useProjectsStore } from "../stores/projects.ts";
+import { IconAdd, IconNextPage, IconPreviousPage } from "../icons.ts";
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -127,7 +128,7 @@ watch(
 <template>
   <PageHeader title="Runs">
     <template #actions>
-      <RouterLink :to="newRunPath" class="btn btn-primary">New run</RouterLink>
+      <RouterLink :to="newRunPath" class="btn btn-primary"><IconAdd />New run</RouterLink>
     </template>
   </PageHeader>
 
@@ -142,7 +143,7 @@ watch(
         @retry="fetchRuns"
       >
         <template #empty-action>
-          <RouterLink :to="newRunPath" class="btn btn-primary">New run</RouterLink>
+          <RouterLink :to="newRunPath" class="btn btn-primary"><IconAdd />New run</RouterLink>
         </template>
 
         <DataTable
@@ -178,7 +179,7 @@ watch(
               :disabled="currentPage <= 1 || loading"
               @click="goToPage(currentPage - 1)"
             >
-              Previous
+              <IconPreviousPage />Previous
             </button>
             <button
               type="button"
@@ -186,7 +187,7 @@ watch(
               :disabled="currentPage >= totalPages || loading"
               @click="goToPage(currentPage + 1)"
             >
-              Next
+              Next<IconNextPage />
             </button>
           </div>
         </nav>

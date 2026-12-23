@@ -11,6 +11,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
+import { IconAdd, IconCancel, IconDelete, IconMore, IconRetry, IconSearch, IconStart } from "../icons.ts";
 
 const RUN_TYPES: readonly RunType[] = ["regression", "smoke", "uat"];
 const NAME_MAX = 200;
@@ -472,7 +473,7 @@ onBeforeUnmount(() => {
               :aria-label="`Remove ${tc.title}`"
               @click="removeCase(index)"
             >
-              Remove
+              <IconDelete />Remove
             </button>
           </li>
         </ul>
@@ -485,23 +486,26 @@ onBeforeUnmount(() => {
       <section class="add-cases-section" aria-label="Add cases">
         <FormField id="run-add-cases" label="Add cases" stop>
           <template #default="{ inputId }">
-            <input
-              :id="inputId"
-              ref="addCasesInputRef"
-              v-model="searchQuery"
-              :lang="langOf(searchQuery)"
-              type="text"
-              maxlength="200"
-              class="input"
-              @input="handleSearchInput"
-              @keydown.enter.prevent="searchNow"
-            />
+            <div class="search-box">
+              <IconSearch />
+              <input
+                :id="inputId"
+                ref="addCasesInputRef"
+                v-model="searchQuery"
+                :lang="langOf(searchQuery)"
+                type="text"
+                maxlength="200"
+                class="input"
+                @input="handleSearchInput"
+                @keydown.enter.prevent="searchNow"
+              />
+            </div>
           </template>
         </FormField>
 
         <p v-if="searchError" class="search-error" role="status">
           {{ searchError }}
-          <button type="button" class="btn btn-sm" @click="searchNow">Retry</button>
+          <button type="button" class="btn btn-sm" @click="searchNow"><IconRetry />Retry</button>
         </p>
         <p v-else-if="hitsTotal === null" class="muted" role="status" aria-busy="true">Loading cases…</p>
 
@@ -528,7 +532,7 @@ onBeforeUnmount(() => {
                 :aria-label="`Add ${tc.title}`"
                 @click="addCase(tc, index)"
               >
-                Add
+                <IconAdd />Add
               </button>
             </li>
           </ul>
@@ -542,10 +546,10 @@ onBeforeUnmount(() => {
 
           <div v-if="availableHits.length > 0 || hasMoreHits" class="list-actions">
             <button v-if="availableHits.length > 0" type="button" class="btn" @click="addAll">
-              Add all {{ availableHits.length }}
+              <IconAdd />Add all {{ availableHits.length }}
             </button>
             <button v-if="hasMoreHits" type="button" class="btn" :disabled="searching" @click="runCaseSearch(hitsPage + 1)">
-              Show more
+              <IconMore />Show more
             </button>
             <p v-if="hasMoreHits" class="muted">Showing {{ searchHits.length }} of {{ hitsTotal }}</p>
           </div>
@@ -554,9 +558,9 @@ onBeforeUnmount(() => {
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" :disabled="submitting">
-          {{ submitting ? "Starting run" : "Start run" }}
+          <IconStart />{{ submitting ? "Starting run" : "Start run" }}
         </button>
-        <RouterLink :to="runsListPath" class="btn">Cancel</RouterLink>
+        <RouterLink :to="runsListPath" class="btn"><IconCancel />Cancel</RouterLink>
       </div>
     </form>
   </div>

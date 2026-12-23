@@ -13,6 +13,7 @@ import { projectLine } from "../line/project-line.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 import { useTourStore } from "../stores/tour.ts";
+import { IconAdd, IconCancel } from "../icons.ts";
 
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
@@ -123,7 +124,7 @@ async function handleCreate(event: Event): Promise<void> {
 <template>
   <PageHeader title="Projects">
     <template #actions>
-      <button type="button" class="btn btn-primary" @click="openDialog">New project</button>
+      <button type="button" class="btn btn-primary" @click="openDialog"><IconAdd />New project</button>
     </template>
   </PageHeader>
   <div class="page-body">
@@ -192,9 +193,9 @@ async function handleCreate(event: Event): Promise<void> {
         </FormField>
 
         <div class="dialog-actions">
-          <button type="button" class="btn" :disabled="creating" @click="closeDialog">Cancel</button>
+          <button type="button" class="btn" :disabled="creating" @click="closeDialog"><IconCancel />Cancel</button>
           <button type="submit" class="btn btn-primary" :disabled="creating">
-            {{ creating ? "Creating" : "Create" }}
+            <IconAdd />{{ creating ? "Creating" : "Create" }}
           </button>
         </div>
       </form>

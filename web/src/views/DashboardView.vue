@@ -10,6 +10,7 @@ import { formatActivitySentence } from "../dashboard/activity.ts";
 import { countsInWords, wholePercent } from "../run/results.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useTourStore } from "../stores/tour.ts";
+import { IconAdd, IconBack, IconStart } from "../icons.ts";
 
 const SEVERITIES: readonly Severity[] = ["blocker", "critical", "major", "minor"];
 
@@ -120,7 +121,7 @@ onBeforeUnmount(() => {
       <p class="empty-title stop-line" data-stop>
         This project does not exist, or you are not a member of it.
       </p>
-      <RouterLink to="/projects" class="btn">Back to projects</RouterLink>
+      <RouterLink to="/projects" class="btn"><IconBack />Back to projects</RouterLink>
     </div>
 
     <AsyncState
@@ -176,7 +177,7 @@ onBeforeUnmount(() => {
               :to="caseTotal === 0 ? newCasePath : newRunPath"
               class="btn btn-primary"
             >
-              {{ caseTotal === 0 ? "Write your first test case" : "Start your first run" }}
+              <component :is="caseTotal === 0 ? IconAdd : IconStart" />{{ caseTotal === 0 ? "Write your first test case" : "Start your first run" }}
             </RouterLink>
           </div>
 

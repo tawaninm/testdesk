@@ -33,6 +33,8 @@ import { useProjectsStore } from "../stores/projects.ts";
 import { useTourStore } from "../stores/tour.ts";
 import { useUnsavedStore } from "../stores/unsaved.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
+import { IconBack, IconBug, IconCancel, IconClose, IconDownload, IconForward, IconSave, IconUndo } from "../icons.ts";
+import ResultMark from "../run/ResultMark.vue";
 
 interface ConflictNotice {
   updatedBy: string | null;
@@ -698,7 +700,7 @@ onBeforeUnmount(() => {
     <PageHeader title="Run not found" />
     <div class="page-body">
       <p class="stop-line" data-stop>This run does not exist.</p>
-      <RouterLink :to="runsListPath" class="btn not-found-back">Back to runs</RouterLink>
+      <RouterLink :to="runsListPath" class="btn not-found-back"><IconBack />Back to runs</RouterLink>
     </div>
   </template>
 
@@ -729,14 +731,14 @@ onBeforeUnmount(() => {
         <div class="run-header-right">
           <p class="run-left id">{{ untestedCount }} left</p>
           <div class="run-header-actions">
-            <a v-if="exportUrl" :href="exportUrl" download class="btn btn-sm">Export CSV</a>
+            <a v-if="exportUrl" :href="exportUrl" download class="btn btn-sm"><IconDownload />Export CSV</a>
             <button
               v-if="!isClosed"
               type="button"
               class="btn btn-sm"
               @click="openCloseDialog"
             >
-              Close run
+              <IconClose />Close run
             </button>
           </div>
         </div>
@@ -780,7 +782,7 @@ onBeforeUnmount(() => {
                   :aria-label="`Step ${idx + 1} fails here`"
                   @click="failAtStep(idx + 1)"
                 >
-                  Fails here
+                  <ResultMark class="fail-mark" result="fail" />Fails here
                 </button>
               </div>
               <dl class="step-dl">
@@ -837,19 +839,19 @@ onBeforeUnmount(() => {
         >
           <template v-if="!isClosed">
             <button type="button" class="btn" :disabled="currentCase.saving" @click="saveNoteOnly">
-              {{ currentCase.saving ? "Saving note" : "Save note" }}
+              <IconSave />{{ currentCase.saving ? "Saving note" : "Save note" }}
             </button>
             <button v-if="currentCase.result === 'fail'" type="button" class="btn" @click="goToNextUntested">
-              Next untested
+              <IconForward />Next untested
             </button>
           </template>
           <template v-if="currentCase.result === 'fail'">
             <RouterLink v-for="bug in currentCase.bugs" :key="bug.id" :to="bugPath(bug.id)" class="btn btn-primary id">
-              {{ bug.key }}
+              <IconBug />{{ bug.key }}
             </RouterLink>
             <RouterLink v-slot="{ href, navigate }" :to="createBugHref" custom>
               <a :href="href" class="btn" :class="{ 'btn-primary': currentCase.bugs.length === 0 }" @click="openBugForm($event, navigate)">
-                Create bug
+                <IconBug />Create bug
               </a>
             </RouterLink>
           </template>
@@ -895,7 +897,7 @@ onBeforeUnmount(() => {
         <div class="dock-line" :class="{ 'is-empty': !announcement && !lastUndo }">
           <p class="wrap-anywhere" aria-live="polite" aria-atomic="true"><MixedText :text="announcement" /></p>
           <button v-if="lastUndo && !isClosed" type="button" class="btn btn-sm" data-undo-btn="true" @click="handleUndo">
-            Undo
+            <IconUndo />Undo
           </button>
         </div>
         <ResultButtons
@@ -952,7 +954,7 @@ onBeforeUnmount(() => {
           :disabled="closing"
           @click="closeCloseDialog"
         >
-          Cancel
+          <IconCancel />Cancel
         </button>
         <button
           type="button"
@@ -960,7 +962,7 @@ onBeforeUnmount(() => {
           :disabled="closing"
           @click="confirmCloseRun"
         >
-          {{ closing ? "Closing" : "Close run" }}
+          <IconClose />{{ closing ? "Closing" : "Close run" }}
         </button>
       </div>
     </div>
@@ -1180,6 +1182,15 @@ onBeforeUnmount(() => {
 .step-row:last-child {
   padding-bottom: 0;
   border-bottom: 0;
+}
+
+.fail-mark {
+  width: 1.125em;
+  height: 1.125em;
+}
+
+.step-fail-btn:hover {
+  --mark-on: var(--line);
 }
 
 .step-header {

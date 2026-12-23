@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useToastStore } from "../stores/toast.ts";
 import MixedText from "./MixedText.vue";
+import { IconCancel, IconUndo } from "../icons.ts";
 
 const toast = useToastStore();
 
@@ -19,7 +20,7 @@ function runAction(): void {
     >
       <p class="wrap-anywhere"><MixedText :text="toast.message" /></p>
       <button v-if="toast.action" type="button" class="btn btn-sm" @click="runAction">
-        {{ toast.action.label }}
+        <IconUndo />{{ toast.action.label }}
       </button>
       <button
         type="button"
@@ -27,7 +28,7 @@ function runAction(): void {
         aria-label="Dismiss notification"
         @click="toast.clear()"
       >
-        Dismiss
+        <IconCancel />Dismiss
       </button>
     </div>
   </div>

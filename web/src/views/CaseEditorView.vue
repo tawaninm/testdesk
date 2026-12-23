@@ -19,6 +19,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
+import { IconAdd, IconBack, IconCancel, IconDelete, IconDown, IconSave, IconUp } from "../icons.ts";
 
 interface EditableStep {
   uid: number;
@@ -580,7 +581,7 @@ onBeforeUnmount(() => {
   <div class="page-body">
     <div v-if="status === 'not_found'" class="not-found">
       <p class="stop-line" data-stop>This test case does not exist or has been deleted.</p>
-      <RouterLink :to="casesListPath" class="btn">Back to test cases</RouterLink>
+      <RouterLink :to="casesListPath" class="btn"><IconBack />Back to test cases</RouterLink>
     </div>
 
     <AsyncState
@@ -653,7 +654,7 @@ onBeforeUnmount(() => {
             <fieldset class="step-fieldset">
               <legend class="step-legend stop-line" data-stop>Step {{ index + 1 }}</legend>
 
-              <div class="step-controls">
+              <div class="step-controls words-on-phone">
                 <button
                   type="button"
                   class="btn btn-sm step-btn"
@@ -663,7 +664,7 @@ onBeforeUnmount(() => {
                   :disabled="index === 0"
                   @click="moveStep(index, -1)"
                 >
-                  Up
+                  <IconUp />Up
                 </button>
                 <button
                   type="button"
@@ -674,7 +675,7 @@ onBeforeUnmount(() => {
                   :disabled="index === steps.length - 1"
                   @click="moveStep(index, 1)"
                 >
-                  Down
+                  <IconDown />Down
                 </button>
                 <button
                   type="button"
@@ -685,7 +686,7 @@ onBeforeUnmount(() => {
                   :disabled="steps.length <= 1"
                   @click="removeStep(index)"
                 >
-                  Remove
+                  <IconDelete />Remove
                 </button>
               </div>
 
@@ -740,7 +741,7 @@ onBeforeUnmount(() => {
             :disabled="steps.length >= MAX_STEPS"
             @click="addStep"
           >
-            Add step
+            <IconAdd />Add step
           </button>
         </div>
 
@@ -810,10 +811,10 @@ onBeforeUnmount(() => {
       <div class="editor-actions">
         <div class="editor-actions-primary">
           <button type="submit" class="btn btn-primary" :disabled="saving">
-            {{ saving ? "Saving" : "Save" }}
+            <IconSave />{{ saving ? "Saving" : "Save" }}
           </button>
           <button type="button" class="btn" :disabled="saving" @click="handleCancel">
-            Cancel
+            <IconCancel />Cancel
           </button>
         </div>
 
@@ -824,7 +825,7 @@ onBeforeUnmount(() => {
           :disabled="saving || deleting"
           @click="openDeleteDialog"
         >
-          Delete
+          <IconDelete />Delete
         </button>
       </div>
     </form>
@@ -851,7 +852,7 @@ onBeforeUnmount(() => {
             :disabled="deleting"
             @click="closeDeleteDialog"
           >
-            Cancel
+            <IconCancel />Cancel
           </button>
           <button
             type="button"
@@ -859,7 +860,7 @@ onBeforeUnmount(() => {
             :disabled="deleting"
             @click="handleConfirmDelete"
           >
-            {{ deleting ? "Deleting" : "Delete" }}
+            <IconDelete />{{ deleting ? "Deleting" : "Delete" }}
           </button>
         </div>
       </div>
@@ -979,6 +980,17 @@ onBeforeUnmount(() => {
 
   .editor-actions-primary {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Room for "Step 10" next to its three buttons */
+@media (width < 360px) {
+  .step-controls {
+    gap: 4px;
+  }
+
+  .step-btn {
+    padding-inline: 4px;
   }
 }
 </style>
