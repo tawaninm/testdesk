@@ -140,7 +140,7 @@ describe.each(PROVIDERS)("AC13 the first login with %s", (provider) => {
     const { user, email } = await signup();
     const two = [newOwnerOf(email), newOwnerOf(email)];
     const results = await Promise.all(two.map((who) => loginWith(provider, who)));
-    expect(results.map((r) => new URL(r.headers.location!).searchParams.get("oauth")).sort()).toEqual(["taken", null]);
+    expect(results.map((r) => new URL(r.headers.location!).searchParams.get("oauth")).sort()).toEqual([null, "taken"]);
     expect(await linkedProviders(user.id)).toEqual([provider]);
   });
 });
