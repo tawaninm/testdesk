@@ -14,6 +14,14 @@ function fillLogin(email: string, password: string) {
 }
 
 describe("login screen", () => {
+  it("says what testdesk is, on both tabs", () => {
+    cy.visit("/login");
+    const line = "testdesk is a test case and bug tracker for small QA teams.";
+    cy.contains("p", line).should("be.visible");
+    tab("Sign up").click();
+    cy.contains("p", line).should("be.visible");
+  });
+
   it("a logged-out visitor is sent to /login from any app page", () => {
     cy.visit("/projects");
     cy.location("pathname").should("eq", "/login");

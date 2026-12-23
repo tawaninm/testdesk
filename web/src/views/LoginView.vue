@@ -193,6 +193,7 @@ async function handleSignup(event: Event): Promise<void> {
     <section class="account" aria-labelledby="auth-title">
       <p class="wordmark">testdesk</p>
       <h1 id="auth-title">Write test cases, run them, report what broke.</h1>
+      <p class="what">testdesk is a test case and bug tracker for small QA teams.</p>
 
       <div class="tab-list" role="tablist" data-part="tabs" aria-label="Account access">
         <button
@@ -390,8 +391,12 @@ async function handleSignup(event: Event): Promise<void> {
 }
 
 h1 {
-  margin: 18px 0 var(--space-3);
+  margin: 18px 0 var(--space-2);
   font-size: 1.75rem;
+}
+
+.what {
+  margin: 0 0 var(--space-3);
 }
 
 .tab-list {

@@ -30,7 +30,7 @@ Patterns not to use: cream or beige background, gradient hero blocks, glassmorph
 - Tables at < 768 px turn into stacked rows, not a sideways-scrolling table: the first column as a title, the rest in one line under it as "label value" (no label where the value says enough).
 
 ## Screen: login
-Route: `/login`. Tabs "Log in" and "Sign up" (real `<button role="tab">`).
+Route: `/login`. Under the headline one line says what the app is: "testdesk is a test case and bug tracker for small QA teams." Tabs "Log in" and "Sign up" (real `<button role="tab">`).
 - Fields: email, password (sign up adds display name). Labels above fields, error text under the field, linked by `aria-describedby`.
 - Wrong email or password: one message "Email or password is wrong" in an `aria-live="polite"` region; do not say which one.
 - Under the log-in form: "Log in as Nok" and "Log in as Mint" open the sample projects (`shared/demo.ts`, `npm run seed`), with both addresses and the password as text below.
