@@ -40,8 +40,9 @@ SCREENS = ["login", "verify-email", "projects", "cases", "run", "bugs", "dashboa
 TABLES = {
     "001_init.sql": ["users", "sessions", "projects", "members", "test_cases", "runs", "run_cases", "bugs"],
     "002_social_login.sql": ["oauth_accounts", "oauth_states", "oauth_attempts", "email_tokens"],
+    "003_api_tokens.sql": ["api_tokens"],
 }
-ACS = [*range(1, 11), *range(13, 25)]  # AC11 and AC12 are kept for API tokens and MCP
+ACS = [*range(1, 12), *range(13, 25)]  # AC12 is kept for MCP
 API_CALL = re.compile(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`\s]*)`")
 
 

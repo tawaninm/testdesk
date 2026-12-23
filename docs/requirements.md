@@ -40,11 +40,26 @@ Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for a
 - Kept from a provider: which one, the subject, and for a new account name and email. No access token. No code, state, token or secret goes into a log.
 - A provider that is not set up has no link and answers 404. Removing its settings is the way back.
 
+## Rules for API tokens
+A token is a key for a program, for example an AI assistant that runs the tests. Whoever holds it needs no password.
+
+| Rule | Why |
+|---|---|
+| T1 A token opens one project. Every other project answers 404, also when the same person owns it. | A token that leaks reaches one project. |
+| T2 It is shown once. The database holds its sha256 and its first 9 characters, the log only those 9. | A copy of the database or the log opens nothing. |
+| T3 Scope `read` or `write`, chosen when it is made. A read token gets 403 on every write. | A program that only reports needs no more. |
+| T4 No token reads or changes members or tokens, deletes anything, or makes a project. | A program cannot lock people out, cannot collect their email addresses, and nothing it does is beyond repair. |
+| T5 It works in the name of the owner who made it, and stops at once when it is revoked, when that person leaves the project, or when the project is deleted. | Nobody keeps a way in after leaving. |
+| T6 A token and a session cookie in one request are refused. Only a request with a token and without a cookie needs no Origin. | A foreign page cannot use a made-up token to get around the CSRF guard of the cookie. |
+
+- Limit: 120 requests a minute for each token.
+- Tokens do not end by themselves. The list shows when each was last used, so an owner can revoke what nobody uses.
+
 ## Not in scope
 File attachments, email other than the verification mail, password reset, setting a password on a Google or GitHub account, unlinking a provider, other providers, account settings, Jira/GitHub sync, realtime updates, AI.
 
 ## Acceptance criteria
-AC1-AC10 in plan.md section 8, and AC13-AC24 for the account rules (L1-L12 in the plan `testdesk-social-login`; AC11 and AC12 belong to API tokens and MCP). Each maps to a test in `docs/test-plan.md`.
+AC1-AC10 in plan.md section 8, AC11 for API tokens (rules T1-T6), and AC13-AC24 for the account rules (L1-L12 in the plan `testdesk-social-login`; AC12 belongs to MCP). Each maps to a test in `docs/test-plan.md`.
 
 ## Non-functional
 - Responsive at 375, 768, 1280 px, no horizontal scroll.

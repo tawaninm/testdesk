@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: testdesk API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Test cases, test runs and bug reports for small QA teams.
     Every route under /projects/{projectId} answers 404 to a user who is not a member,
@@ -10,6 +10,14 @@ info:
     Mutating requests must carry an Origin header equal to the app origin (CSRF guard).
     Four answers can come from every route and are not repeated below: 400 or 415 `bad_request` (an address or
     encoding that cannot be read), 403 `invalid_origin` (a mutating request from another origin), 413 `payload_too_large` (a body over 100 KB) and 503 `service_unavailable` (database not reachable).
+
+    A program uses an API token of one project instead of a session: `Authorization: Bearer td_...`, without an Origin
+    header. What it does is done in the name of the owner who made it. It reaches `GET /projects` (which then lists only
+    that project) and everything under that project except members, tokens and every DELETE. Any other project is a 404.
+    These answers can come from every route a token is sent to, and are not repeated below either:
+    400 `two_credentials` (a token and a session cookie in one request), 401 `unauthenticated` (unknown or revoked, or its
+    owner left the project), 403 `token_not_allowed` (no token may do this), 403 `token_read_only` (a write with a
+    token of scope `read`) and 429 `token_rate_limited` (over 120 requests in a minute, with Retry-After).
   license:
     name: MIT
     identifier: MIT
@@ -17,11 +25,14 @@ servers:
   - url: /api
 security:
   - session: []
+  - bearer: []
 tags:
   - name: auth
     description: 'Sign up, log in (password, Google, GitHub), log out, current user, email verification'
   - name: projects
     description: 'Projects, members and the dashboard'
+  - name: tokens
+    description: 'API tokens of a project, for programs and AI assistants'
   - name: cases
     description: 'Test cases and their CSV export'
   - name: runs
@@ -108,6 +119,7 @@ paths:
       tags: [auth]
       operationId: logout
       summary: End the current session
+      security: [{ session: [] }]
       responses:
         '204': { description: Logged out; session row deleted and cookie cleared }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -117,6 +129,7 @@ paths:
       tags: [auth]
       operationId: me
       summary: The logged-in user
+      security: [{ session: [] }]
       responses:
         '200':
           description: Current user
@@ -217,6 +230,7 @@ paths:
       tags: [auth]
       operationId: verifyEmail
       summary: Confirm the email of the logged-in account with the token from the mail
+      security: [{ session: [] }]
       description: |
         The mail links to `/verify-email#token=<token>`; that page sends this request, so opening the link alone (a mail
         scanner does) changes nothing. The token works once, for 30 minutes, and only in a session of its own account: a
@@ -250,6 +264,7 @@ paths:
       tags: [auth]
       operationId: resendVerification
       summary: Send the verification mail again, at most 3 times in an hour
+      security: [{ session: [] }]
       description: |
         Earlier links keep working until they end. An account that is verified already gets 204 and no mail.
         Sign-ups and this request share one limit per IP, 20 in 15 minutes, because each sends a mail.
@@ -281,6 +296,7 @@ paths:
       tags: [projects]
       operationId: createProject
       summary: Create a project; the creator becomes its owner
+      security: [{ session: [] }]
       requestBody:
         required: true
         content:
@@ -314,6 +330,7 @@ paths:
       tags: [projects]
       operationId: deleteProject
       summary: Soft-delete a project (owner only)
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -327,6 +344,7 @@ paths:
       tags: [projects]
       operationId: listMembers
       summary: Members of a project
+      security: [{ session: [] }]
       responses:
         '200':
           description: Members
@@ -341,6 +359,7 @@ paths:
       tags: [projects]
       operationId: addMember
       summary: Add a registered user by email (owner only)
+      security: [{ session: [] }]
       description: |
         409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
       requestBody:
@@ -377,12 +396,72 @@ paths:
       tags: [projects]
       operationId: removeMember
       summary: Remove a member (owner only; the last owner cannot be removed)
+      security: [{ session: [] }]
       responses:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /projects/{projectId}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [tokens]
+      operationId: listTokens
+      summary: API tokens that work, newest first (owner only)
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The tokens, without their values
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ApiToken' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [tokens]
+      operationId: createToken
+      summary: Create an API token (owner only)
+      security: [{ session: [] }]
+      description: The answer is the only place that ever holds `token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiTokenInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewApiToken' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/tokens/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [tokens]
+      operationId: revokeToken
+      summary: Revoke an API token (owner only); its next request gets 401
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /projects/{projectId}/cases:
     parameters:
@@ -494,6 +573,7 @@ paths:
       tags: [cases]
       operationId: deleteCase
       summary: Soft-delete a test case
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -764,6 +844,7 @@ paths:
       tags: [bugs]
       operationId: deleteBug
       summary: Soft-delete a bug report
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -828,6 +909,10 @@ components:
       in: cookie
       name: sid
       description: httpOnly, Secure, SameSite=Lax, 7 days. Only a SHA-256 hash of the value is stored.
+    bearer:
+      type: http
+      scheme: bearer
+      description: An API token of one project, td_<random 32 bytes, base64url>. Only a SHA-256 hash of it is stored.
 
   headers:
     Location:
@@ -974,6 +1059,36 @@ components:
         email: { type: string, format: email }
         displayName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+
+    TokenScope: { type: string, enum: [read, write] }
+
+    ApiTokenInput:
+      type: object
+      required: [name, scope]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        scope: { $ref: '#/components/schemas/TokenScope' }
+
+    ApiToken:
+      type: object
+      required: [id, name, scope, prefix, createdBy, createdAt, lastUsedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scope: { $ref: '#/components/schemas/TokenScope' }
+        prefix: { type: string, description: 'The first 9 characters of the token' }
+        createdBy: { type: string, description: 'Display name of the owner who made it' }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+
+    NewApiToken:
+      allOf:
+        - $ref: '#/components/schemas/ApiToken'
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: 'td_<random 32 bytes, base64url>. Shown this once' }
 
     Step:
       type: object

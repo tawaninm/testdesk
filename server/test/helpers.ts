@@ -54,7 +54,8 @@ const contract = parse(readFileSync(new URL("../../contract/openapi.yaml", impor
   paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
 };
 /** Said once for all routes, in the contract's description. */
-const FOR_EVERY_ROUTE = new Set(["bad_request", "invalid_origin", "payload_too_large", "service_unavailable"]);
+const FOR_EVERY_ROUTE = new Set(["bad_request", "invalid_origin", "payload_too_large", "service_unavailable",
+  "two_credentials", "token_not_allowed", "token_read_only", "token_rate_limited"]);
 
 /** A refusal that the contract does not list for its route would surprise a client. Unknown addresses have no route. */
 function expectListed(res: Res, code: string): void {
