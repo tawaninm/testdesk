@@ -79,8 +79,9 @@ API: `GET /api/projects/{projectId}/bugs`, `POST /api/projects/{projectId}/bugs`
 
 ## Screen: dashboard
 Route: `/projects/{projectId}` (default screen of a project).
-- Pass rate of the latest 5 runs: horizontal bars with the percentage as text and the counts; "no results" for a run with nothing counted.
-- Open bugs by severity: 4 numbers with labels (blocker, critical, major, minor), each links to the filtered bug list.
-- Recent activity: the last 10 changes (case edited, result set, bug moved) with who and when.
-States: empty project (links to "Write your first test case"), loading, error.
+- "Latest runs" (`ol`, newest first, 5): name (link to the run), the percentage, the counts in words, and a bar whose filled part is the pass rate: black on grey, no colour and no legend, because there is one series and the number stands beside it. "no results" and no bar for a run with nothing counted.
+- "Bugs not fixed yet": four links, "2 blocker", "0 critical", "0 major", "1 minor", to `bugs?status=not_fixed&severity=<severity>`.
+- "Recent activity" (`ol`, 10): sentences with who and when, for example "Nok moved BUG-1 to in progress", "Nok set TC-1 to failed in Sprint 12", "Nok closed Sprint 12". The time is a `<time datetime>`.
+- An answer that arrives after going to another project never shows there.
+States: no test cases (link "Write your first test case"), test cases but no run (link "Start your first run"), loading, error with Retry.
 API: `GET /api/projects/{projectId}/dashboard`.
