@@ -59,6 +59,14 @@
     {
       "key": "bugId",
       "value": ""
+    },
+    {
+      "key": "provider",
+      "value": "google"
+    },
+    {
+      "key": "providers",
+      "value": ""
     }
   ],
   "item": [
@@ -354,6 +362,315 @@
                 "api",
                 "auth",
                 "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Which providers can I log in with",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"providers holds only google and github\", () => { const p = pm.response.json().providers; pm.expect(p).to.be.an(\"array\"); p.forEach((x) => pm.expect([\"google\", \"github\"]).to.include(x)); });",
+                  "pm.collectionVariables.set(\"providers\", JSON.stringify(pm.response.json().providers));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "providers"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Start a login with Google",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hasGoogle = JSON.parse(pm.collectionVariables.get(\"providers\") || \"[]\").includes(\"google\");",
+                  "if (hasGoogle) {",
+                  "  pm.test(\"answers 302\", () => pm.response.to.have.status(302));",
+                  "  pm.test(\"has a Location header\", () => { pm.expect(pm.response.headers.get(\"Location\")).to.be.a(\"string\").and.not.be.empty; });",
+                  "  pm.test(\"cookie has __Host-oauth, HttpOnly, Secure, SameSite=Lax\", () => { const c = pm.response.headers.all().filter((h) => h.key.toLowerCase() === \"set-cookie\").map((h) => h.value).find((v) => v.includes(\"__Host-oauth=\")) || \"\"; [\"__Host-oauth=\", \"HttpOnly\", \"Secure\", \"SameSite=Lax\"].forEach((f) => pm.expect(c).to.include(f)); });",
+                  "} else {",
+                  "  pm.test(\"answers 404\", () => pm.response.to.have.status(404));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/oauth/{{provider}}/start?next=/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "oauth",
+                "{{provider}}",
+                "start"
+              ],
+              "query": [
+                {
+                  "key": "next",
+                  "value": "/projects"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Come back from Google with a made-up state",
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const hasGoogle = JSON.parse(pm.collectionVariables.get(\"providers\") || \"[]\").includes(\"google\");",
+                  "if (hasGoogle) {",
+                  "  pm.test(\"answers 302\", () => pm.response.to.have.status(302));",
+                  "  pm.test(\"Location ends with /login?oauth=expired\", () => { pm.expect(pm.response.headers.get(\"Location\") || \"\").to.match(/\\/login\\?oauth=expired$/); });",
+                  "  pm.test(\"Set-Cookie has no sid value\", () => { const cookies = pm.response.headers.all().filter((h) => h.key.toLowerCase() === \"set-cookie\").map((h) => h.value); cookies.forEach((c) => pm.expect(c).to.not.match(/(?:^|;\\s*)sid=[^;\\s]+/)); });",
+                  "} else {",
+                  "  pm.test(\"answers 404\", () => pm.response.to.have.status(404));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/oauth/{{provider}}/callback?state=made-up&code=made-up",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "oauth",
+                "{{provider}}",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "state",
+                  "value": "made-up"
+                },
+                {
+                  "key": "code",
+                  "value": "made-up"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify an email, signed out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-email"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"made-up\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify an email that is verified already",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"emailVerified is true\", () => { pm.response.to.have.jsonBody(\"emailVerified\", true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{nokSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-email"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"made-up\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Send the verification mail again, signed out",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-email/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-email",
+                "resend"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Send it again when verified",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"answers 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{baseUrl}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{nokSid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/verify-email/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "verify-email",
+                "resend"
               ]
             }
           },
