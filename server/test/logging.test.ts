@@ -7,9 +7,10 @@ import request from "supertest";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
+import type { Mail } from "../src/ports.ts";
 import { tokenIn } from "./captured-mail.ts";
 import { FAKE_CLIENTS, person } from "./fake-idp.ts";
-import { comeBack, idp, mail, ORIGIN, PASSWORD, pool, signup, SOCIAL, startLogin, uniqueEmail } from "./helpers.ts";
+import { comeBack, idp, mail, ORIGIN, PASSWORD, pool, sidFrom, signup, SOCIAL, startLogin, uniqueEmail } from "./helpers.ts";
 
 const lines: string[] = [];
 const app = createApp({ pool, origin: ORIGIN, ...SOCIAL, log: (line: string) => lines.push(line) });
@@ -126,24 +127,34 @@ describe("login with Google and GitHub, and the mails", () => {
     expect(lines).toEqual([]);
   });
 
-  it("a mail that could not be sent writes one line, with the address masked and without the link", async () => {
+  it("a mail that could not be sent writes one line, with the address masked and without the token", async () => {
     const email = uniqueEmail();
-    const signUp = () => request(app).post("/api/auth/signup").set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").send({ email, password: PASSWORD, displayName: "Nok" });
-    mail.broken = true;
-    try {
-      expect((await signUp()).status).toBe(201);
-    } finally {
-      mail.broken = false;
-    }
-    expect(events("mail_failed")).toEqual([expect.objectContaining({ email: "u***@example.test", at: expect.any(String), message: expect.any(String) })]);
-    expect(lines.join("\n")).not.toContain(email);
-    expect(lines.join("\n")).not.toContain("verify-email");
+    const refused: Mail[] = [];
+    const broken = createApp({
+      pool, origin: ORIGIN, ...SOCIAL, log: (line) => lines.push(line),
+      mailer: { send: async (m) => { refused.push(m); throw new Error("the mail service refused"); } },
+    });
+    const post = (path: string, body: object, cookie = "") =>
+      request(broken).post(`/api${path}`).set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").set("Cookie", cookie).send(body);
+    const line = expect.objectContaining({ email: "u***@example.test", at: expect.any(String), message: expect.any(String) });
+
+    const res = await post("/auth/signup", { email, password: PASSWORD, displayName: "Nok" });
+    expect(res.status).toBe(201);
+    expect(events("mail_failed")).toEqual([line]);
+    expect((await post("/auth/verify-email/resend", {}, `sid=${sidFrom(res)}`)).status).toBe(502);
+    expect(events("mail_failed")).toEqual([line, line]);
+    expect(refused).toHaveLength(2);
+    for (const secret of [email, ...refused.map(tokenIn)]) expect(lines.join("\n")).not.toContain(secret);
   });
 
-  it("a mail that was sent leaves no token in the log", async () => {
+  it("neither a mail that was sent nor its link, right or wrong, leaves a token in the log", async () => {
     const email = uniqueEmail();
-    await request(app).post("/api/auth/signup").set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").send({ email, password: PASSWORD, displayName: "Nok" });
+    const post = (path: string, body: object, cookie = "") =>
+      request(app).post(`/api${path}`).set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").set("Cookie", cookie).send(body);
+    const sid = `sid=${sidFrom(await post("/auth/signup", { email, password: PASSWORD, displayName: "Nok" }))}`;
     const token = tokenIn(mail.to(email)[0]);
-    expect(lines.join("\n")).not.toContain(token);
+    expect((await post("/auth/verify-email", { token: "guessed-token" }, sid)).status).toBe(400);
+    expect((await post("/auth/verify-email", { token }, sid)).status).toBe(200);
+    for (const secret of [email, token, "guessed-token"]) expect(lines.join("\n")).not.toContain(secret);
   });
 });

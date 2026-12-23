@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("the fake provider", () => {
   it("is for an app on this machine", () => {
-    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("VERCEL", undefined);
     for (const origin of ["http://localhost:4173", "http://localhost", "http://127.0.0.1:4173"]) expect(start(origin, FAKE)).not.toThrow();
   });
 
@@ -23,7 +23,7 @@ describe("the fake provider", () => {
     "http://192.168.1.20:4173",
     "not an address",
   ])("stops an app on %s from starting", (origin) => {
-    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("VERCEL", undefined);
     expect(start(origin, FAKE)).toThrow(/fake/i);
     expect(start(origin)).not.toThrow();
   });

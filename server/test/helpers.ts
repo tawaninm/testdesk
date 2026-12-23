@@ -150,11 +150,21 @@ export async function startLogin(provider: LoginProvider, trip: Trip = {}): Prom
   return { url: res.headers.location!, verifier: setCookie.slice(OAUTH_COOKIE.length + 1).split(";")[0]!, setCookie };
 }
 
+/** Every answer of the callback ends the login cookie. A browser ignores the line without Secure and Path=/, or with a Domain. */
+export function expectLoginCookieCleared(res: Res): void {
+  const lines = cookieLines(res).filter((c) => c.startsWith(`${OAUTH_COOKIE}=`));
+  const [value, ...flags] = (lines[0] ?? "").split("; ");
+  const ended = flags.includes("Max-Age=0") || flags.includes("Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+  const good = lines.length === 1 && value === `${OAUTH_COOKIE}=` && ended && flags.includes("Secure") && flags.includes("Path=/") && !/domain=/i.test(lines[0]!);
+  if (!good) throw new Error(`the login cookie is not cleared: ${lines.join(" | ") || "no such cookie"}`);
+}
+
 /** Comes back from the provider, to the address it named, in the browser that has this verifier (undefined: another browser). */
 export async function comeBack(address: string, verifier: string | undefined, trip: Trip = {}): Promise<Res> {
   const { pathname, search } = new URL(address);
   const res = await browse(pathname + search, trip, verifier && `${OAUTH_COOKIE}=${verifier}`);
   ok(res, 302);
+  expectLoginCookieCleared(res);
   return res;
 }
 

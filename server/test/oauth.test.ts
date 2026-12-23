@@ -7,7 +7,7 @@ import { createApp } from "../src/app.ts";
 import type { LoginProvider } from "../src/ports.ts";
 import { FAKE_CLIENTS, person } from "./fake-idp.ts";
 import {
-  anon, app, Client, comeBack, expectError, expectRefused, idp, loginWith, newProject, ok, ORIGIN, PASSWORD, pool,
+  anon, app, Client, comeBack, expectError, expectLoginCookieCleared, expectRefused, idp, loginWith, newProject, ok, ORIGIN, PASSWORD, pool,
   sha256, sidFrom, signup, SOCIAL, startLogin, uniqueEmail, type S,
 } from "./helpers.ts";
 
@@ -18,6 +18,10 @@ const clientOf = (res: Res) => new Client(sidFrom(res));
 const meOf = async (res: Res) => ok<S["User"]>(await clientOf(res).get("/auth/me"), 200);
 const usersWith = async (email: string) =>
   (await pool.query<{ id: string; password_hash: string | null }>("select id, password_hash from users where lower(email) = lower($1)", [email])).rows;
+/** The same person at Google and at GitHub has two numbers that have nothing to do with each other. */
+const personAt = (provider: LoginProvider, email: string) => person(email, { subject: person(`${provider} ${email}`).subject });
+const linkedProviders = async (userId: string) =>
+  (await pool.query<{ provider: string }>("select provider from oauth_accounts where user_id = $1 order by provider", [userId])).rows.map((r) => r.provider);
 const linksOf = async (subject: string) =>
   (await pool.query<{ provider: string; user_id: string }>("select provider, user_id from oauth_accounts where subject = $1 order by provider", [subject])).rows;
 const mailLinksOf = async (userId: string) => (await pool.query("select from email_tokens where user_id = $1", [userId])).rowCount;
@@ -33,6 +37,8 @@ describe("which providers are offered", () => {
 
   it("those that are set up, Google first", async () => {
     expect(await providersOf(app)).toEqual({ providers: ["google", "github"] });
+    const { google, github } = FAKE_CLIENTS;
+    expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github, google } }))).toEqual({ providers: ["google", "github"] });
     expect(await providersOf(createApp({ pool, origin: ORIGIN }))).toEqual({ providers: [] });
     expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github: FAKE_CLIENTS.github } }))).toEqual({ providers: ["github"] });
   });
@@ -90,7 +96,6 @@ describe.each(PROVIDERS)("AC13 the first login with %s", (provider) => {
     const cookies = [res.headers["set-cookie"] ?? []].flat() as string[];
     const sid = cookies.find((c) => c.startsWith("sid="))!;
     for (const flag of ["HttpOnly", "Secure", "SameSite=Lax", "Max-Age=604800"]) expect(sid).toContain(flag);
-    expect(cookies.find((c) => c.startsWith("__Host-oauth=")), "the login cookie is cleared").toMatch(/^__Host-oauth=;.*Max-Age=0/);
 
     const me = await meOf(res);
     expect(me).toEqual({ id: expect.any(String), email: who.email, displayName: "Ploy P.", emailVerified: true });
@@ -134,10 +139,18 @@ describe("AC14 the email belongs to a verified account here", () => {
 
   it("Google and GitHub with the same verified email are one account", async () => {
     const email = uniqueEmail();
-    const google = await meOf(await loginWith("google", person(email)));
-    const github = await meOf(await loginWith("github", person(email)));
+    const google = await meOf(await loginWith("google", personAt("google", email)));
+    const github = await meOf(await loginWith("github", personAt("github", email)));
     expect(github).toEqual(google);
-    expect((await linksOf(person(email).subject)).map((l) => l.provider)).toEqual(["github", "google"]);
+    expect(await linkedProviders(google.id)).toEqual(["github", "google"]);
+  });
+
+  it("R1: the same number at Google and at GitHub is two people", async () => {
+    const [a, b] = [person(uniqueEmail()), person(uniqueEmail())];
+    const google = await meOf(await loginWith("google", a));
+    const github = await meOf(await loginWith("github", { ...b, subject: a.subject }));
+    expect(github.email).toBe(b.email);
+    expect(github.id).not.toBe(google.id);
   });
 });
 
@@ -186,19 +199,24 @@ describe("AC16 the email belongs to an account that never verified it", () => {
     expect(await mailLinksOf(user.id)).toBe(0);
   });
 
-  it("happens all at once or not at all: when the link cannot be saved, the account is as it was", async () => {
+  // Each of these ends one kind of statement, as a database that goes away in the middle would. Without a transaction
+  // one of the two leaves half of it behind, whatever comes first.
+  it.each([
+    ["the link", "oauth_accounts", "check (false)"],
+    ["the account", "users", "check (email_verified_at is null)"],
+  ])("happens all at once or not at all: when %s cannot be saved, everything is as it was", async (_what, table, rule) => {
     const { client, user, email } = await signup("Nok", { verified: false });
     const who = person(email, { name: "Real Nok" });
     await openMailLink(user.id);
     const links = await mailLinksOf(user.id);
     const started = await startLogin("google");
-    // ends every insert into oauth_accounts, as a database that goes away in the middle would
-    await pool.query("alter table oauth_accounts add constraint no_new_links check (false) not valid");
+    await pool.query(`alter table ${table} add constraint goes_away ${rule} not valid`);
     try {
       expectRefused(await comeBack(idp.approve(started.url, who), started.verifier), "failed");
     } finally {
-      await pool.query("alter table oauth_accounts drop constraint no_new_links");
+      await pool.query(`alter table ${table} drop constraint goes_away`);
     }
+    expect(await linksOf(who.subject)).toEqual([]);
     expect(ok<S["User"]>(await client.get("/auth/me"), 200)).toEqual(user);
     ok(await passwordLogin(email, PASSWORD), 200);
     expect(await mailLinksOf(user.id)).toBe(links);
@@ -213,16 +231,22 @@ describe("AC17 a callback that does not belong to this login", () => {
 
   it("no state, an empty one, an unknown one, or two of them", async () => {
     const { verifier } = await startLogin("google");
-    for (const query of ["", "?code=abc", "?state=&code=abc", "?state=made-up&code=abc", "?state=a&state=b&code=abc", "?error=access_denied"]) {
+    for (const query of ["", "?code=abc", "?state=&code=abc", "?state=made-up&code=abc", "?error=access_denied"]) {
       expectRefused(await comeBack(`${ORIGIN}/api/auth/oauth/google/callback${query}`, verifier), "expired");
     }
+    const p = who();
+    for (const twice of [(a: string) => `${a}&state=extra`, (a: string) => a.replace("?", "?state=extra&")]) {
+      const started = await startLogin("google");
+      expectRefused(await comeBack(twice(idp.approve(started.url, p)), started.verifier), "expired");
+    }
+    await expectNothingHappened(p.email);
   });
 
   it("a state older than 10 minutes", async () => {
     const p = who();
-    const { url, verifier } = await startLogin("google");
+    const { url, verifier } = await startLogin("google", { next: "/projects/7/runs" });
     await pool.query("update oauth_states set expires_at = now() - interval '1 second' where id = $1", [sha256(new URL(url).searchParams.get("state")!)]);
-    expectRefused(await comeBack(idp.approve(url, p), verifier), "expired");
+    expect(expectRefused(await comeBack(idp.approve(url, p), verifier), "expired")).toBeNull();
     await expectNothingHappened(p.email);
   });
 
@@ -247,8 +271,8 @@ describe("AC17 a callback that does not belong to this login", () => {
 
   it("a state of the other provider", async () => {
     const p = who();
-    const { url, verifier } = await startLogin("google");
-    expectRefused(await comeBack(idp.approve(url, p).replace("/google/", "/github/"), verifier), "expired");
+    const { url, verifier } = await startLogin("google", { next: "/projects/7/runs" });
+    expect(expectRefused(await comeBack(idp.approve(url, p).replace("/google/", "/github/"), verifier), "expired")).toBeNull();
     await expectNothingHappened(p.email);
   });
 
@@ -256,10 +280,10 @@ describe("AC17 a callback that does not belong to this login", () => {
   // and the victim then types private things into the attacker's account.
   it("a browser that did not start it: without the cookie, or with the one of its own login", async () => {
     const attacker = who();
-    const theirs = idp.approve((await startLogin("google")).url, attacker);
-    expectRefused(await comeBack(theirs, undefined), "expired");
-    const again = idp.approve((await startLogin("google")).url, attacker);
-    expectRefused(await comeBack(again, (await startLogin("google")).verifier), "expired");
+    const theirs = async () => idp.approve((await startLogin("google", { next: "/projects/7/runs" })).url, attacker);
+    // The page that the other browser asked for is none of this browser's business
+    expect(expectRefused(await comeBack(await theirs(), undefined), "expired")).toBeNull();
+    expect(expectRefused(await comeBack(await theirs(), (await startLogin("google")).verifier), "expired")).toBeNull();
     await expectNothingHappened(attacker.email);
   });
 
@@ -267,7 +291,7 @@ describe("AC17 a callback that does not belong to this login", () => {
     const { client } = await signup();
     const res = await client.get("/auth/oauth/google/callback?state=made-up&code=abc");
     expectRefused(res, "expired");
-    expect(String(res.headers["set-cookie"])).toMatch(/__Host-oauth=;.*Max-Age=0/);
+    expectLoginCookieCleared(res);
     ok(await client.get("/auth/me"), 200);
   });
 });
@@ -297,6 +321,7 @@ describe("AC18 the page after the login", () => {
     ["a line break, which browsers leave out", "/\n/evil.test"],
     ["a script", "javascript:alert(1)"],
     ["our own API", "/api/auth/logout"],
+    ["our own API in capitals, which Express takes too", "/API/auth/me"],
     ["our own API, the long way round", "/projects/../api/auth/me"],
     ["the API itself", "/api"],
     ["no path", "projects"],
@@ -304,6 +329,15 @@ describe("AC18 the page after the login", () => {
     ["more than 2,000 characters", `/${"a".repeat(2000)}`],
   ])("is the start page for %s", async (_what, next) => {
     expect(await landing(next)).toBe(`${ORIGIN}/`);
+  });
+
+  it("is checked before it is stored, so a login that fails does not carry a bad one either", async () => {
+    const { url, verifier } = await startLogin("google", { next: "//evil.test" });
+    const { rows } = await pool.query("select next from oauth_states where id = $1", [sha256(new URL(url).searchParams.get("state")!)]);
+    expect(rows).toEqual([{ next: "/" }]);
+    const res = await comeBack(idp.cancel(url), verifier);
+    expectRefused(res, "cancelled");
+    expect(res.headers.location).not.toContain("evil.test");
   });
 
   it("is the start page when none or two are named", async () => {
@@ -319,29 +353,29 @@ describe("AC19 an account without a password", () => {
     await meOf(await loginWith("google", person(withoutPassword)));
 
     async function wrong(email: string) {
-      const times: number[] = [];
-      const bodies: unknown[] = [];
-      for (let i = 0; i < 4; i++) {
-        const started = performance.now();
-        const res = await passwordLogin(email, "not the password");
-        times.push(performance.now() - started);
-        expectError(res, 401, "invalid_credentials");
-        bodies.push(res.body);
-      }
-      return { fastest: Math.min(...times), bodies };
+      const started = performance.now();
+      const res = await passwordLogin(email, "not the password");
+      const ms = performance.now() - started;
+      expectError(res, 401, "invalid_credentials");
+      return { ms, body: res.body as unknown };
     }
-    const a = await wrong(withPassword);
-    const b = await wrong(withoutPassword);
-    expect(b.bodies).toEqual(a.bodies);
+    const [a, b]: number[][] = [[], []];
+    for (let i = 0; i < 5; i++) { // in turns, so a busy moment of the machine meets both
+      const [x, y] = [await wrong(withPassword), await wrong(withoutPassword)];
+      expect(y.body).toEqual(x.body);
+      a!.push(x.ms);
+      b!.push(y.ms);
+    }
+    const median = (times: number[]) => times.toSorted((x, y) => x - y)[2]!;
     // The password check is most of the time; without it the answer comes in a small part of it
-    expect(b.fastest).toBeGreaterThan(a.fastest * 0.5);
+    expect(median(b!)).toBeGreaterThan(median(a!) * 0.5);
   });
 });
 
 describe("AC22 two logins of one person at the same moment", () => {
   const both = async (first: LoginProvider, second: LoginProvider, email: string) => {
-    const starts = [await startLogin(first), await startLogin(second)];
-    const results = await Promise.all(starts.map(({ url, verifier }) => comeBack(idp.approve(url, person(email)), verifier)));
+    const starts = [{ at: first, ...await startLogin(first) }, { at: second, ...await startLogin(second) }];
+    const results = await Promise.all(starts.map(({ at, url, verifier }) => comeBack(idp.approve(url, personAt(at, email)), verifier)));
     return Promise.all(results.map(meOf));
   };
 
@@ -350,7 +384,7 @@ describe("AC22 two logins of one person at the same moment", () => {
     const [a, b] = await both(first, second, email);
     expect(a).toEqual(b);
     expect(await usersWith(email)).toHaveLength(1);
-    expect(await linksOf(person(email).subject)).toHaveLength(new Set([first, second]).size);
+    expect(await linkedProviders(a!.id)).toEqual([...new Set([first, second])].sort());
   });
 
   it("an account that never verified its email: the second login does not end the session of the first", async () => {
@@ -367,6 +401,15 @@ describe("a login that ends at the provider", () => {
     const address = idp.cancel(url);
     expect(expectRefused(await comeBack(address, verifier), "cancelled")).toBe("/projects/7/runs");
     expectRefused(await comeBack(address, verifier), "expired");
+  });
+
+  it("with another error than Cancel, or without a code: failed", async () => {
+    for (const answer of ["&error=server_error", ""]) {
+      const { url, verifier } = await startLogin("google", { next: "/projects/7/runs" });
+      const state = new URL(url).searchParams.get("state")!;
+      const res = await comeBack(`${ORIGIN}/api/auth/oauth/google/callback?state=${state}${answer}`, verifier);
+      expect(expectRefused(res, "failed")).toBe("/projects/7/runs");
+    }
   });
 
   it.each(PROVIDERS)("%s: refuses the code, or breaks: failed", async (provider) => {

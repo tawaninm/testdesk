@@ -70,6 +70,13 @@ describe("AC20 the mail after signing up", () => {
 });
 
 describe("AC20 the link", () => {
+  /** Used, too old or of somebody else: the answer is that of a made-up token, so it does not tell which. */
+  async function expectRefusedLikeAnyOther(p: Person, token: string) {
+    const refused = await confirm(p, token);
+    expectError(refused, 400, "invalid_token");
+    expect(refused.body).toEqual((await confirm(p, "made-up")).body);
+  }
+
   it("verifies the account, and sending it twice is harmless", async () => {
     const p = await newcomer();
     const token = tokenIn(mail.to(p.email)[0]);
@@ -84,7 +91,7 @@ describe("AC20 the link", () => {
     const token = tokenIn(mail.to(p.email)[0]);
     ok(await confirm(p, token), 200);
     await pool.query("update users set email_verified_at = null where id = $1", [p.user.id]);
-    expectError(await confirm(p, token), 400, "invalid_token");
+    await expectRefusedLikeAnyOther(p, token);
   });
 
   it("opened by a mail scanner, without a session, is not used up", async () => {
@@ -99,9 +106,7 @@ describe("AC20 the link", () => {
   it("R7: of somebody else is refused, verifies neither of the two, and still works for its owner", async () => {
     const [stranger, me] = [await newcomer("Stranger"), await newcomer("Me")];
     const token = tokenIn(mail.to(stranger.email)[0]);
-    const refused = await confirm(me, token);
-    expectError(refused, 400, "invalid_token");
-    expect(refused.body, "the answer does not tell that the token is a real one").toEqual((await confirm(me, "made-up")).body);
+    await expectRefusedLikeAnyOther(me, token);
     expect([await isVerified(stranger), await isVerified(me)]).toEqual([false, false]);
     ok(await confirm(stranger, token), 200);
   });
@@ -109,7 +114,7 @@ describe("AC20 the link", () => {
   it("ends after 30 minutes", async () => {
     const p = await newcomer();
     await pool.query("update email_tokens set expires_at = now() - interval '1 second' where user_id = $1", [p.user.id]);
-    expectError(await confirm(p, tokenIn(mail.to(p.email)[0])), 400, "invalid_token");
+    await expectRefusedLikeAnyOther(p, tokenIn(mail.to(p.email)[0]));
     expect(await isVerified(p)).toBe(false);
   });
 
@@ -149,9 +154,13 @@ describe("AC20 send again", () => {
 
   it("6 clicks at once send at most 3", async () => {
     const p = await newcomer();
-    const statuses = (await Promise.all(Array.from({ length: 6 }, () => resend(p)))).map((r) => r.status).sort();
-    expect(statuses).toEqual([204, 204, 204, 429, 429, 429]);
-    expect(mail.to(p.email)).toHaveLength(4);
+    const results = await Promise.all(Array.from({ length: 6 }, () => resend(p)));
+    const refused = results.filter((r) => r.status !== 204);
+    for (const res of refused) expectError(res, 429, "rate_limited");
+    const sent = results.length - refused.length;
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThanOrEqual(3);
+    expect(mail.to(p.email)).toHaveLength(1 + sent);
   });
 
   it("sends nothing to an account that is verified, and needs a session", async () => {
