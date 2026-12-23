@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { api, ApiError, type Member } from "../api/client.ts";
+import { api, ApiError, formatRateLimitMessage, type Member } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
@@ -109,6 +109,8 @@ async function handleAddMember(event: Event): Promise<void> {
         emailError.value = "Already a member";
       } else if (err.status === 409 && err.code === "email_not_verified") {
         emailError.value = "This person has not verified their email yet. Ask them to log in with Google or GitHub, or to open the link in our mail.";
+      } else if (err.status === 429) {
+        emailError.value = formatRateLimitMessage(err.retryAfter);
       } else if (err.status === 400 && err.fields.email) {
         emailError.value = err.fields.email;
       } else {

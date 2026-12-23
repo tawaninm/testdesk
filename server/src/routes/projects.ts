@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { NotFoundError, UnauthenticatedError } from "../errors.ts";
 import { requireProjectOwner } from "../middleware/projectMember.ts";
 import { validateBody } from "../middleware/validateBody.ts";
+import { limitMemberTries } from "../services/authService.ts";
 import {
   addMember,
   createProject,
@@ -84,6 +85,10 @@ export function createProjectScopedRouter(pool: Pool): Router {
       if (!req.project) {
         throw new NotFoundError();
       }
+      if (!req.user) {
+        throw new UnauthenticatedError();
+      }
+      await limitMemberTries(pool, req.user.id);
       const member = await addMember(pool, req.project.projectId, req.body as AddMemberInput);
       res.status(201).json(member);
     },

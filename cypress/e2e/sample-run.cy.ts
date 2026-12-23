@@ -9,7 +9,7 @@ describe("sample run on the login page", () => {
   beforeEach(() => {
     cy.intercept("/api/**", cy.spy().as("api"));
     cy.visit("/login");
-    cy.get("@api").should("have.been.calledOnce"); // GET /auth/me on load
+    cy.get("@api").should("have.been.calledTwice"); // on load: who is logged in, and which providers there are
   });
 
   it("a result fills its cell, says so, and moves on to the next case without calling the API", () => {
@@ -21,7 +21,7 @@ describe("sample run on the login page", () => {
     cell(1).should("have.attr", "aria-label").and("match", /passed/i);
     cell(2).should("have.attr", "aria-current", "true");
     expectAnnounced(/TC-1 passed. 5 left/i);
-    cy.get("@api").should("have.been.calledOnce");
+    cy.get("@api").should("have.been.calledTwice");
   });
 
   it("works from the keyboard: P F B S set a result, arrows move, U takes it back", () => {

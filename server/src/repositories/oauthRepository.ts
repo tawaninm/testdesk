@@ -23,7 +23,7 @@ export interface CompleteOAuthLoginInput {
 
 export type CompleteOAuthLoginResult =
   | { status: "ok"; userId: string }
-  | { status: "unverified" };
+  | { status: "unverified" | "taken" };
 
 interface LockedUserRow {
   id: string;
@@ -175,6 +175,10 @@ export async function completeOAuthLogin(
         throw new Error("User row not found after email conflict");
       }
     }
+
+    // An address can be given to another person at the provider; the first one's account stays theirs (R1).
+    const sameProvider = await client.query("SELECT 1 FROM oauth_accounts WHERE user_id = $1 AND provider = $2", [user.id, provider]);
+    if (sameProvider.rows.length > 0) return { status: "taken" };
 
     // Rule 4: unverified existing account is taken over atomically before creating the new session.
     if (!user.emailVerified) {

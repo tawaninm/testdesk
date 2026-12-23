@@ -121,6 +121,12 @@ function isErrorBody(value: unknown): value is ErrorBody {
   return typeof rec.code === "string" && typeof rec.message === "string";
 }
 
+/** Asked before every write that is not about logging in. False: it is not sent, and counts as logged out. */
+let mayWrite: () => true | Promise<boolean> = () => true;
+export function setWriteGuard(guard: typeof mayWrite): void {
+  mayWrite = guard;
+}
+
 export async function apiRequest<T>(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
@@ -135,6 +141,13 @@ export async function apiRequest<T>(
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
+  }
+
+  if (method !== "GET" && !path.startsWith("/auth/")) {
+    const allowed = mayWrite();
+    if (allowed !== true && !(await allowed)) {
+      throw new ApiError({ status: 401, code: "unauthenticated", message: "Your session ended" });
+    }
   }
 
   let response: Response;

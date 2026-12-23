@@ -20,6 +20,8 @@ const usersWith = async (email: string) =>
   (await pool.query<{ id: string; password_hash: string | null }>("select id, password_hash from users where lower(email) = lower($1)", [email])).rows;
 /** The same person at Google and at GitHub has two numbers that have nothing to do with each other. */
 const personAt = (provider: LoginProvider, email: string) => person(email, { subject: person(`${provider} ${email}`).subject });
+/** Somebody new who was given an address that another person had at the same provider. */
+const newOwnerOf = (email: string) => person(email, { subject: String(Math.floor(Math.random() * 1e15)) });
 const linkedProviders = async (userId: string) =>
   (await pool.query<{ provider: string }>("select provider from oauth_accounts where user_id = $1 order by provider", [userId])).rows.map((r) => r.provider);
 const linksOf = async (subject: string) =>
@@ -122,6 +124,24 @@ describe.each(PROVIDERS)("AC13 the first login with %s", (provider) => {
     expectRefused(await loginWith(provider, stranger), "unverified");
     expect(await linksOf(stranger.subject)).toEqual([]);
     expect((await usersWith(email)).map((u) => u.id)).toEqual([first.id]);
+  });
+
+  it("R1: nor when the provider has verified it for them: the address was given to somebody new", async () => {
+    const email = uniqueEmail();
+    const first = person(email);
+    const me = await meOf(await loginWith(provider, first));
+    const newOwner = newOwnerOf(email);
+    expectRefused(await loginWith(provider, newOwner), "taken");
+    expect(await linksOf(newOwner.subject)).toEqual([]);
+    expect(await meOf(await loginWith(provider, first))).toEqual(me);
+  });
+
+  it("R1: two such logins at once link one of them", async () => {
+    const { user, email } = await signup();
+    const two = [newOwnerOf(email), newOwnerOf(email)];
+    const results = await Promise.all(two.map((who) => loginWith(provider, who)));
+    expect(results.map((r) => new URL(r.headers.location!).searchParams.get("oauth")).sort()).toEqual([null, "taken"]);
+    expect(await linkedProviders(user.id)).toEqual([provider]);
   });
 });
 

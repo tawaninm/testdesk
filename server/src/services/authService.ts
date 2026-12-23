@@ -15,6 +15,7 @@ import {
   findUserByEmail,
   getLoginAttemptStats,
   insertLoginAttempt,
+  takeMemberAttempt,
   takeSignupAttempt,
   type LoginAttemptStats,
 } from "../repositories/authRepository.ts";
@@ -120,6 +121,14 @@ export function hashPassword(password: string): Promise<string> {
 /** One limit for sign-ups and "Send again", because each of them sends a mail to an address that nobody has verified. */
 export async function limitMailsPerIp(pool: Pool, ip: string, limit: number): Promise<void> {
   const waitSeconds = await takeSignupAttempt(pool, ip, limit);
+  if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+}
+
+const MEMBER_TRIES_PER_USER = 30;
+
+/** Adding a member tells whether an address has an account here, so nobody gets to ask that for a whole list. */
+export async function limitMemberTries(pool: Pool, userId: string): Promise<void> {
+  const waitSeconds = await takeMemberAttempt(pool, userId, MEMBER_TRIES_PER_USER);
   if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
 }
 

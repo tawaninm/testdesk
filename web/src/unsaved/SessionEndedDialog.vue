@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // The session ended while there was unsaved text: log in again here, and the page is still as it was.
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
-import { api, ApiError, formatRateLimitMessage } from "../api/client.ts";
+import { ApiError, formatRateLimitMessage } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import FormField from "../components/FormField.vue";
 import ProviderLinks from "../login/ProviderLinks.vue";
@@ -16,62 +16,27 @@ const toast = useToastStore();
 const input = ref<HTMLInputElement | null>(null);
 const password = ref("");
 const error = ref<string | undefined>(undefined);
-const otherUser = ref("");
 const sending = ref(false);
-let checking = false;
-let session = 0;
-
-watch(() => auth.sessionEnded, () => {
-  session += 1;
-});
 
 function start(): void {
   password.value = "";
   error.value = undefined;
-  otherUser.value = "";
   input.value?.focus();
 }
 
-async function checkSession(): Promise<void> {
-  if (!auth.sessionEnded || checking || sending.value || !auth.user) return;
-  const expected = auth.user;
-  const run = session;
-  checking = true;
-  try {
-    const fresh = await api.me();
-    if (!auth.sessionEnded || sending.value || run !== session) return;
-    if (fresh.id === expected.id) {
-      auth.user = fresh;
-      auth.sessionEnded = false;
-      toast.announce("Logged in. What you typed is not saved yet.");
-    } else {
-      otherUser.value = `You are logged in as ${fresh.email} in the other tab. Log in again as ${expected.email} to save what you typed.`;
-    }
-  } catch {
-    // Still logged out or unreachable: leave the dialog as it is.
-  } finally {
-    checking = false;
-  }
+/** Back from the other tab: when the same user is logged in there, this page goes on. */
+async function onFocus(): Promise<void> {
+  if (!auth.askingAgain || sending.value) return;
+  if (await auth.resumeIfSameUser() && !sending.value) toast.announce("Logged in. What you typed is not saved yet.");
 }
 
-const onFocus = (): void => {
-  void checkSession();
-};
-
-onMounted(() => {
-  window.addEventListener("focus", onFocus);
-});
-
-onBeforeUnmount(() => {
-  session += 1;
-  window.removeEventListener("focus", onFocus);
-});
+onMounted(() => window.addEventListener("focus", onFocus));
+onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 
 async function logIn(): Promise<void> {
   if (sending.value || !auth.user) return;
   error.value = password.value ? undefined : "Password is required";
   if (error.value) return input.value?.focus();
-  session += 1;
   sending.value = true;
   try {
     await auth.login({ email: auth.user.email, password: password.value });
@@ -88,10 +53,12 @@ async function logIn(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog :open="auth.sessionEnded" title="Your session ended" @opened="start" @close="auth.sessionEnded = false">
+  <AppDialog :open="auth.askingAgain" title="Your session ended" @opened="start" @close="auth.askingAgain = false">
     <form novalidate class="dialog-content" @submit.prevent="logIn">
       <div class="alert-region" aria-live="polite" aria-atomic="true">
-        <p v-if="otherUser" class="alert plate">{{ otherUser }}</p>
+        <p v-if="auth.otherEmail" class="alert plate">
+          You are logged in as {{ auth.otherEmail }} in the other tab. Log in again as {{ auth.user?.email }} to save what you typed.
+        </p>
       </div>
       <p class="wrap-anywhere">What you typed is still here. Log in again as {{ auth.user?.email }} to save it.</p>
       <p v-if="DEMO_USERS.some((user) => user.email === auth.user?.email)">The password of the demo accounts is <b>{{ DEMO_PASSWORD }}</b>.</p>
@@ -112,7 +79,7 @@ async function logIn(): Promise<void> {
       </FormField>
       <ProviderLinks new-tab next="/projects" />
       <div class="dialog-actions">
-        <button type="button" class="btn" :disabled="sending" @click="auth.sessionEnded = false"><IconCancel />Not now</button>
+        <button type="button" class="btn" :disabled="sending" @click="auth.askingAgain = false"><IconCancel />Not now</button>
         <button type="submit" class="btn btn-primary" :disabled="sending"><IconLogIn />{{ sending ? "Logging in" : "Log in" }}</button>
       </div>
     </form>
