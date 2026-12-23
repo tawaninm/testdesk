@@ -131,6 +131,9 @@ export async function addMember(
   if (!user) {
     throw new NotFoundError();
   }
+  if (!user.emailVerified && !(await findProjectMembership(pool, projectId, user.id))) {
+    throw new ConflictError("email_not_verified", "This person has not verified their email yet");
+  }
 
   const role: Role = input.role ?? "member";
   try {

@@ -29,6 +29,7 @@ export interface UserBasicRow {
   id: string;
   email: string;
   displayName: string;
+  emailVerified: boolean;
 }
 
 export interface LockedProjectRow {
@@ -206,7 +207,7 @@ export async function findUserByEmailIgnoreCase(
   email: string,
 ): Promise<UserBasicRow | null> {
   const result = await pool.query<UserBasicRow>(
-    `SELECT id, email, display_name AS "displayName"
+    `SELECT id, email, display_name AS "displayName", email_verified_at IS NOT NULL AS "emailVerified"
      FROM users
      WHERE lower(email) = lower($1)`,
     [email],
