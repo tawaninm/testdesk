@@ -107,8 +107,12 @@ export interface AuthResult {
   sid: string;
 }
 
+export function hashPassword(password: string): Promise<string> {
+  return argon2.hash(password, ARGON2_OPTIONS);
+}
+
 export async function signupUser(pool: Pool, input: SignupInput): Promise<AuthResult> {
-  const passwordHash = await argon2.hash(input.password, ARGON2_OPTIONS);
+  const passwordHash = await hashPassword(input.password);
   const sid = generateSessionToken();
   const sessionHash = hashSessionToken(sid);
 

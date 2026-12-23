@@ -12,7 +12,8 @@
     "test:unit": "vitest run --project unit",
     "test:int": "vitest run --project int",
     "build": "vite build web",
-    "start:local": "node scripts/local-server.ts"
+    "start:local": "node scripts/local-server.ts",
+    "seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-thai": "5.3.1",
