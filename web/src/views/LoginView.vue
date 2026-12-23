@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage, isTransientError, type LoginInput } from "../api/client.ts";
 import { EMAIL_RE } from "../components/email.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
+import { oauthMessage } from "../login/oauth-message.ts";
+import ProviderLinks from "../login/ProviderLinks.vue";
 import { afterLogin } from "../router/return-path.ts";
 import SampleRun from "../run/SampleRun.vue";
 import { useAuthStore } from "../stores/auth.ts";
@@ -34,6 +36,15 @@ const signupFieldErrors = ref<{ displayName?: string; email?: string; password?:
 const formAlert = ref("");
 const submitting = ref(false);
 let inFlight = false;
+
+const nextPath = computed(() => router.resolve(afterLogin(router, route.query.next)).fullPath);
+
+onMounted(() => {
+  if (!("oauth" in route.query)) return;
+  const { oauth, ...rest } = route.query;
+  formAlert.value = oauthMessage(Array.isArray(oauth) ? oauth[0] : oauth);
+  void router.replace({ query: rest, hash: route.hash });
+});
 
 function setMode(next: AuthMode, focusTab = false): void {
   if (mode.value !== next) {
@@ -275,6 +286,8 @@ async function handleSignup(event: Event): Promise<void> {
           </button>
         </form>
 
+        <ProviderLinks class="providers" :next="nextPath" />
+
         <div class="demo">
           <p>No account? Look around in the sample projects.</p>
           <div class="demo-buttons words-on-phone">
@@ -362,6 +375,8 @@ async function handleSignup(event: Event): Promise<void> {
             <IconSignUp />{{ submitting && mode === "signup" ? "Signing up" : "Sign up" }}
           </button>
         </form>
+
+        <ProviderLinks class="providers" :next="nextPath" />
       </div>
     </section>
     <SampleRun class="sample" />
@@ -435,6 +450,10 @@ h1 {
 
 .auth-submit {
   width: 100%;
+}
+
+.providers {
+  margin-top: var(--space-3);
 }
 
 .demo {
