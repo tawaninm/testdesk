@@ -629,8 +629,8 @@ onBeforeUnmount(() => {
   <PageHeader :title="pageTitle" />
 
   <div class="page-body">
-    <div v-if="status === 'not_found'" class="not-found-card surface-card">
-      <p>This test case does not exist or has been deleted.</p>
+    <div v-if="status === 'not_found'" class="not-found">
+      <p class="stop-line" data-stop>This test case does not exist or has been deleted.</p>
       <RouterLink :to="casesListPath" class="btn">Back to test cases</RouterLink>
     </div>
 
@@ -645,7 +645,7 @@ onBeforeUnmount(() => {
     <form
       v-else
       novalidate
-      class="editor-form surface-card"
+      class="editor-form"
       @submit.prevent="handleSave"
     >
       <FormField
@@ -699,7 +699,7 @@ onBeforeUnmount(() => {
         <ol class="steps-list">
           <li v-for="(s, index) in steps" :key="s.uid" class="step-item">
             <fieldset class="step-fieldset">
-              <legend class="step-legend">Step {{ index + 1 }}</legend>
+              <legend class="step-legend stop-line" data-stop>Step {{ index + 1 }}</legend>
 
               <div class="step-controls">
                 <button
@@ -726,7 +726,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button
                   type="button"
-                  class="btn btn-sm btn-danger step-btn"
+                  class="btn btn-sm step-btn"
                   :data-step-uid="s.uid"
                   data-step-action="remove"
                   :aria-label="`Remove step ${index + 1}`"
@@ -795,6 +795,7 @@ onBeforeUnmount(() => {
       <FormField
         id="case-expected-result"
         label="Expected result"
+        stop
         :error="fieldErrors.expectedResult"
       >
         <template #default="{ inputId, describedBy, invalid }">
@@ -861,7 +862,7 @@ onBeforeUnmount(() => {
         <button
           v-if="!isNew"
           type="button"
-          class="btn btn-danger"
+          class="btn"
           :disabled="saving || deleting"
           @click="openDeleteDialog"
         >
@@ -882,12 +883,12 @@ onBeforeUnmount(() => {
           <button
             ref="keepEditingRef"
             type="button"
-            class="btn"
+            class="btn btn-primary"
             @click="handleKeepEditing"
           >
             Keep editing
           </button>
-          <button type="button" class="btn btn-danger" @click="handleConfirmDiscard">
+          <button type="button" class="btn" @click="handleConfirmDiscard">
             Discard
           </button>
         </div>
@@ -901,8 +902,8 @@ onBeforeUnmount(() => {
       @close="closeDeleteDialog"
     >
       <div class="dialog-content">
-        <div class="dialog-alert-region" aria-live="polite" aria-atomic="true">
-          <p v-if="deleteError" class="dialog-alert">{{ deleteError }}</p>
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
           Delete "{{ loadedCase?.title }}" ({{ loadedCase?.key }})? It can be restored for 30 days.
@@ -919,7 +920,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="btn btn-danger"
+            class="btn btn-primary"
             :disabled="deleting"
             @click="handleConfirmDelete"
           >
@@ -932,9 +933,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.not-found-card {
-  max-width: calc(var(--space-10) * 19);
-  padding: var(--space-6);
+.not-found {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -942,119 +941,65 @@ onBeforeUnmount(() => {
 }
 
 .editor-form {
-  max-width: calc(var(--space-10) * 19);
-  padding: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-}
-
-@media (min-width: 768px) {
-  .editor-form {
-    padding: var(--space-6);
-  }
+  gap: var(--space-6);
+  max-width: 800px;
 }
 
 .steps-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-.steps-section-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
 }
 
 .steps-heading {
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
+  font-size: 1.5rem;
 }
 
 .steps-error {
   font-size: var(--font-size-xs);
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
 }
 
 .steps-list {
-  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 28px;
 }
 
 .step-fieldset {
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-@media (min-width: 768px) {
-  .step-fieldset {
-    padding: var(--space-4);
-  }
-}
-
+/* Floated, so the step's buttons can share its row */
 .step-legend {
   float: left;
   padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
   line-height: var(--control-height-sm);
 }
 
 .step-controls {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
-}
-
-@media (min-width: 768px) {
-  .step-controls {
-    gap: var(--space-2);
-  }
-}
-
-.step-btn {
-  padding: 0 var(--space-2);
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .step-fields {
   clear: both;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-@media (min-width: 768px) {
-  .step-fields {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-}
-
-.steps-footer {
-  display: flex;
+  gap: var(--space-3) var(--space-4);
 }
 
 .meta-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-@media (min-width: 768px) {
-  .meta-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
+  gap: var(--space-5) var(--space-4);
 }
 
 .editor-actions {
@@ -1063,53 +1008,42 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-5);
+  border-top: 2px solid var(--color-text);
 }
 
 .editor-actions-primary {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .step-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .meta-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }
 
 @media (width < 768px) {
-  .editor-actions {
-    flex-direction: column;
-    align-items: stretch;
+  .step-controls {
+    gap: 6px;
+  }
+
+  .step-btn {
+    padding-inline: 10px;
+  }
+
+  .editor-actions,
+  .editor-actions-primary {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
   .editor-actions-primary {
-    display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
   }
-}
-
-.dialog-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.dialog-alert-region:not(:has(p)) {
-  margin-bottom: calc(-1 * var(--space-4));
-}
-
-.dialog-alert {
-  padding: var(--space-3);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-muted);
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
-}
-
-.dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
 }
 </style>

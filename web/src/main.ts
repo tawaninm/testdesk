@@ -5,9 +5,8 @@ import { setUnauthorizedHandler } from "./api/client.ts";
 import { router } from "./router/index.ts";
 import { useAuthStore } from "./stores/auth.ts";
 import { useProjectsStore } from "./stores/projects.ts";
-import "@fontsource/bai-jamjuree/400.css";
-import "@fontsource/bai-jamjuree/500.css";
-import "@fontsource/bai-jamjuree/600.css";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
+import "@fontsource-variable/noto-sans-thai/wght.css";
 import "./styles/base.css";
 import { applyDesignTokens } from "./styles/tokens.ts";
 

@@ -5,22 +5,33 @@
 }
 
 html {
-  --page-width: 1200px;
   --page-gutter: var(--space-4);
-  accent-color: var(--color-accent);
+  --line: var(--color-line-magenta);
+  accent-color: var(--color-text);
+  caret-color: var(--line);
   font-family: var(--font-sans);
-  font-size: var(--font-size-sm);
+  font-size: 100%;
+  font-weight: var(--font-weight-medium);
   line-height: var(--font-line-height-normal);
   color: var(--color-text);
-  background-color: var(--color-surface-muted);
+  background-color: var(--color-surface);
   -webkit-text-size-adjust: 100%;
+}
+
+@media (min-width: 768px) {
+  html {
+    --page-gutter: 28px;
+  }
+}
+
+@media (min-width: 1241px) {
+  html {
+    --page-gutter: var(--space-12);
+  }
 }
 
 body {
   margin: 0;
-  min-height: 100vh;
-  background-color: var(--color-surface-muted);
-  color: var(--color-text);
 }
 
 h1,
@@ -28,59 +39,72 @@ h2,
 h3,
 p,
 ul,
-ol {
+ol,
+dl,
+dd {
   margin: 0;
   padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
 }
 
 h1,
 h2,
 h3 {
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--font-tracking-tight);
+  line-height: var(--font-line-height-tight);
   text-wrap: balance;
 }
 
 h1 {
   font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--font-line-height-tight);
 }
 
 h2 {
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--font-line-height-tight);
+  line-height: var(--font-line-height-snug);
+}
+
+@media (min-width: 768px) {
+  h1 {
+    font-size: var(--font-size-2xl);
+  }
 }
 
 a {
-  color: var(--color-accent);
-  text-decoration: underline;
-  text-underline-offset: calc(var(--space-1) / 2);
-}
-
-a:hover {
-  color: var(--color-accent-hover);
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 button,
 input,
 select,
 textarea {
+  border-radius: 0;
   font: inherit;
   color: inherit;
 }
 
+/* Black ring with a white gap, so it shows on white, on black and on every line colour */
 :focus-visible {
   outline: var(--focus-ring);
-  outline-offset: calc(var(--space-1) / 2);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--color-surface);
 }
 
 /* Headings only receive focus from code, to keep the reading position; they are not controls */
 :is(h1, h2, h3)[tabindex="-1"]:focus {
   outline: none;
+  box-shadow: none;
 }
 
 ::selection {
-  background-color: var(--color-text);
+  background-color: var(--line);
   color: var(--color-surface);
 }
 
@@ -91,9 +115,17 @@ textarea {
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+.wordmark {
+  font-size: 1.5rem;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  letter-spacing: var(--font-tracking-tight);
+  text-decoration: none;
 }
 
 .id {
@@ -105,124 +137,51 @@ textarea {
   color: var(--color-text-muted);
 }
 
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
   min-height: var(--control-height-md);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  padding: 0 var(--space-5) 2px;
+  border: 2px solid var(--color-text);
   background-color: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--font-line-height-tight);
-  cursor: pointer;
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--font-line-height-snug);
   text-decoration: none;
   white-space: nowrap;
-}
-
-.btn:hover:not(:disabled) {
-  background-color: var(--color-surface-muted);
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  cursor: pointer;
 }
 
 .btn-sm {
   min-height: var(--control-height-sm);
-  padding: 0 var(--space-3);
+  padding-inline: var(--space-3);
+  font-size: var(--font-size-sm);
 }
 
 .btn-primary {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
+  background-color: var(--color-text);
+  color: var(--color-on-text);
 }
 
-.btn-primary:hover:not(:disabled) {
-  border-color: var(--color-accent-hover);
-  background-color: var(--color-accent-hover);
+.btn:hover:not(:disabled) {
+  border-color: var(--line);
+  background-color: var(--line);
+  color: var(--color-surface);
 }
 
-.btn-danger {
-  border-color: var(--color-danger);
-  background-color: var(--color-surface);
-  color: var(--color-danger);
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
-.btn-danger:hover:not(:disabled) {
-  background-color: var(--color-surface-muted);
-}
-
-/* The navy band: shell, page titles and the result strip. White cards inside it go back to the page colours. */
-.on-band {
-  background-color: var(--color-band-surface);
-  color: var(--color-band-text);
-}
-
-.on-band .muted {
-  color: var(--color-band-text-muted);
-}
-
-.on-band :focus-visible {
-  outline: var(--focus-ring-band);
-}
-
-.on-band .btn-primary {
-  border-color: var(--color-band-text);
-  background-color: var(--color-band-text);
-  color: var(--color-band-surface);
-}
-
-.on-band .btn-primary:hover:not(:disabled) {
-  border-color: var(--color-band-text-muted);
-  background-color: var(--color-band-text-muted);
-}
-
-.on-band .btn-band {
-  border-color: var(--color-band-border);
-  background-color: transparent;
-  color: var(--color-band-text);
-}
-
-.on-band .btn-band:hover:not(:disabled) {
-  background-color: var(--color-band-text);
-  color: var(--color-band-surface);
-}
-
-.on-band .surface-card {
-  color: var(--color-text);
-}
-
-.on-band .surface-card .muted {
-  color: var(--color-text-muted);
-}
-
-.on-band .surface-card :focus-visible {
-  outline: var(--focus-ring);
-}
-
-.on-band .surface-card .btn-primary {
-  border-color: var(--color-accent);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
-.page-body {
-  max-width: calc(var(--page-width) + 2 * var(--page-gutter));
-  margin: 0 auto;
-  padding: var(--space-6) var(--page-gutter) var(--space-10);
-}
-
-@media (min-width: 768px) {
-  html {
-    --page-gutter: var(--space-8);
-  }
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .input,
@@ -231,12 +190,8 @@ textarea {
   display: block;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  border: 2px solid var(--color-text);
   background-color: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  line-height: var(--font-line-height-normal);
 }
 
 .input,
@@ -250,29 +205,54 @@ textarea {
   resize: vertical;
 }
 
-.input[aria-invalid="true"],
-.select[aria-invalid="true"],
-.textarea[aria-invalid="true"] {
-  border-color: var(--color-danger);
+/* An error is a heavier bottom edge plus the message under the field; no colour is needed to see it */
+:is(.input, .select, .textarea)[aria-invalid="true"] {
+  border-bottom-width: 8px;
 }
 
-@media (width < 768px) {
-  .btn:not(.btn-sm),
-  .input,
-  .select {
-    min-height: var(--control-height-touch);
-  }
+/* A black plate with white words: form errors, dialog titles, the toast */
+.plate {
+  background-color: var(--color-text);
+  color: var(--color-on-text);
 }
 
-.surface-card {
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+.plate :focus-visible {
+  outline: var(--focus-ring-on-ink);
+  box-shadow: none;
 }
 
-.wrap-anywhere {
+.alert {
+  padding: var(--space-3) var(--space-4);
+  font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
-  word-break: break-word;
+}
+
+/* Always in the page so messages are announced; takes no room while empty (its parent has a gap of space.4) */
+.alert-region:not(:has(p)) {
+  margin-bottom: calc(-1 * var(--space-4));
+}
+
+/* A line of text that is a stop: the white dot sits on the line of the page, --reach to the left of the text */
+.stop-line {
+  position: relative;
+}
+
+.stop-line::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--reach));
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--color-surface);
+  transform: translate(-50%, -50%);
+}
+
+/* Page content hangs to the right of the line; --hang comes from the shell */
+.page-body {
+  max-width: calc(var(--hang) + 1120px + var(--page-gutter));
+  padding: 0 var(--page-gutter) calc(var(--space-12) * 2) var(--hang);
 }
 
 @media (prefers-reduced-motion: reduce) {

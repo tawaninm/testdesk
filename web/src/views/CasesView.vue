@@ -76,12 +76,11 @@ const visibleTags = computed(() => {
 });
 
 const columns: DataTableColumn<TestCase>[] = [
-  { key: "select", label: "Select", narrow: true },
-  { key: "key", label: "ID", narrow: true },
+  { key: "key", label: "ID", place: "before" },
+  { key: "select", label: "Select", place: "stop" },
   { key: "title", label: "Title" },
-  { key: "priority", label: "Priority", narrow: true },
-  { key: "tags", label: "Tags" },
-  { key: "updated", label: "Updated", narrow: true },
+  { key: "priority", label: "Priority", narrow: true, bare: true },
+  { key: "updated", label: "Updated", align: "right", narrow: true, bare: true },
 ];
 
 const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
@@ -251,14 +250,14 @@ onBeforeUnmount(() => {
 <template>
   <PageHeader title="Test cases">
     <template #actions>
-      <a v-if="exportUrl" :href="exportUrl" download class="btn btn-band">Export CSV</a>
+      <a v-if="exportUrl" :href="exportUrl" download class="btn">Export CSV</a>
       <RouterLink :to="newCasePath" class="btn btn-primary">New case</RouterLink>
     </template>
   </PageHeader>
 
   <div class="page-body cases-page">
     <form
-      class="filters-bar surface-card"
+      class="filters-bar"
       role="search"
       aria-label="Filter test cases"
       @submit.prevent="commitFiltersNow"
@@ -271,7 +270,6 @@ onBeforeUnmount(() => {
             type="text"
             maxlength="200"
             class="input"
-            placeholder="Filter by title"
             @input="scheduleFilterUpdate"
           />
         </template>
@@ -286,7 +284,6 @@ onBeforeUnmount(() => {
             maxlength="50"
             list="cases-tag-suggestions"
             class="input"
-            placeholder="Filter by tag"
             @input="scheduleFilterUpdate"
           />
         </template>
@@ -296,16 +293,6 @@ onBeforeUnmount(() => {
         <option v-for="tag in visibleTags" :key="tag" :value="tag" />
       </datalist>
     </form>
-
-    <div v-if="selectedIds.length > 0" class="selection-bar surface-card" role="region" aria-label="Selected test cases">
-      <p class="selection-count id">{{ selectedIds.length }} selected</p>
-      <div class="selection-actions">
-        <button type="button" class="btn btn-primary" @click="startRunWithSelected">
-          Start run with {{ selectedIds.length }} selected
-        </button>
-        <button type="button" class="btn" @click="selectedIds = []">Clear selection</button>
-      </div>
-    </div>
 
     <div :aria-busy="loading && loaded ? 'true' : undefined">
       <AsyncState
@@ -332,24 +319,26 @@ onBeforeUnmount(() => {
           :rows="cases"
           :row-key="(c) => c.id"
           caption="Test cases"
+          own-stops
         >
           <template #header-select>
-            <span class="sr-only">Select</span>
-            <input
-              ref="selectAllRef"
-              type="checkbox"
-              class="case-checkbox"
-              :checked="allSelected"
-              :disabled="cases.length === 0"
-              aria-label="Select all cases on this page"
-              @change="toggleSelectAll"
-            />
+            <label class="select-all">
+              <input
+                ref="selectAllRef"
+                type="checkbox"
+                class="pick"
+                :checked="allSelected"
+                aria-label="Select all cases on this page"
+                @change="toggleSelectAll"
+              />
+              <span class="select-all-text" aria-hidden="true">Select all</span>
+            </label>
           </template>
 
           <template #cell-select="{ row }">
             <input
               type="checkbox"
-              class="case-checkbox"
+              class="pick"
               :checked="selectedSet.has(row.id)"
               :aria-label="`Select ${row.title}`"
               @change="toggleSelectRow(row.id)"
@@ -361,26 +350,16 @@ onBeforeUnmount(() => {
           </template>
 
           <template #cell-title="{ row }">
-            <RouterLink :to="casePath(row.id)" class="case-title-link wrap-anywhere">
-              {{ row.title }}
-            </RouterLink>
+            <RouterLink :to="casePath(row.id)" class="case-title">{{ row.title }}</RouterLink>
+            <span v-if="row.tags.length > 0" class="case-tags muted"><span class="sr-only">Tags: </span>{{ row.tags.join(", ") }}</span>
           </template>
 
           <template #cell-priority="{ row }">
-            <span class="priority-label" :class="`priority-${row.priority}`">
-              {{ row.priority }}
-            </span>
-          </template>
-
-          <template #cell-tags="{ row }">
-            <ul v-if="row.tags.length > 0" class="tag-list">
-              <li v-for="tag in row.tags" :key="tag" class="tag-chip wrap-anywhere">{{ tag }}</li>
-            </ul>
-            <span v-else class="muted">—</span>
+            <span :class="{ 'is-critical': row.priority === 'critical' }">{{ row.priority }}</span>
           </template>
 
           <template #cell-updated="{ row }">
-            <time :datetime="row.updatedAt" class="id">{{ formatDate(row.updatedAt) }}</time>
+            <time :datetime="row.updatedAt" class="date muted">{{ formatDate(row.updatedAt) }}</time>
           </template>
         </DataTable>
 
@@ -408,129 +387,219 @@ onBeforeUnmount(() => {
       </AsyncState>
     </div>
   </div>
+
+  <div v-if="selectedIds.length > 0" class="departure plate" role="region" aria-label="Selected test cases">
+    <p class="departure-count id">{{ selectedIds.length }} {{ selectedIds.length === 1 ? "stop" : "stops" }} on the new run</p>
+    <button type="button" class="btn departure-clear" @click="selectedIds = []">Clear</button>
+    <button type="button" class="btn" @click="startRunWithSelected">
+      Start run with {{ selectedIds.length }} selected
+    </button>
+  </div>
 </template>
 
 <style scoped>
 .cases-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .filters-bar {
-  padding: var(--space-4);
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+}
+
+.case-title {
+  display: block;
+  width: fit-content;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+}
+
+.case-title:hover {
+  text-decoration: underline;
+}
+
+.case-tags {
+  display: block;
+  font-size: var(--font-size-xs);
+}
+
+.is-critical {
+  font-weight: var(--font-weight-bold);
+}
+
+.date {
+  white-space: nowrap;
+}
+
+/* A checkbox that is a stop on the line: picked, it becomes an interchange */
+.pick {
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.pick::before,
+.pick::after {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 50%;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+.pick::before {
+  width: 36px;
+  height: 36px;
+  background-color: var(--color-text);
+  transform: scale(0);
+}
+
+.pick::after {
+  width: 14px;
+  height: 14px;
+  background-color: var(--color-surface);
+}
+
+.pick:hover::after {
+  transform: scale(1.8);
+}
+
+.pick:is(:checked, :indeterminate)::before {
+  transform: none;
+}
+
+.pick:checked::after {
+  transform: scale(1.57);
+}
+
+/* Some of the list: the ring is closed by a bar */
+.pick:indeterminate::after {
+  border-radius: 0;
+  transform: scale(1.4, 0.4);
+}
+
+.pick:focus-visible {
+  border-radius: 50%;
+}
+
+@media (forced-colors: active) {
+  .pick {
+    appearance: auto;
+  }
+}
+
+.select-all {
+  display: flex;
+  align-items: center;
+}
+
+.select-all-text {
+  display: none;
+}
+
+.departure {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: 14px var(--page-gutter) 14px var(--hang);
+}
+
+.departure-count {
+  margin-right: auto;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+
+.departure .btn {
+  border-color: var(--color-on-text);
+}
+
+.departure .btn:hover {
+  border-color: var(--line);
+}
+
+.departure-clear:not(:hover) {
+  background: none;
+  color: inherit;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.pagination-actions {
+  display: flex;
   gap: var(--space-3);
 }
 
 @media (min-width: 768px) {
   .filters-bar {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: var(--space-4);
   }
-}
-
-.selection-bar {
-  padding: var(--space-3) var(--space-4);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  border-color: var(--color-border-strong);
-}
-
-.selection-count {
-  font-weight: var(--font-weight-semibold);
-}
-
-.selection-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.case-checkbox {
-  display: block;
-  width: var(--space-6);
-  height: var(--space-6);
-  margin: 0;
-  cursor: pointer;
-}
-
-.case-title-link {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  padding: calc(var(--space-1) / 2) 0;
-  font-weight: var(--font-weight-medium);
 }
 
 @media (width < 768px) {
-  .cases-page :deep(.data-table tbody td[data-label="Select"]) {
-    align-items: center;
+  .select-all {
+    gap: 6px;
+    margin-left: 6px;
+  }
+
+  .select-all-text {
+    display: block;
+    color: var(--color-text);
+  }
+
+  :deep(th.is-stop) {
+    width: auto;
+    justify-items: start;
+  }
+
+  .departure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--page-gutter);
+  }
+
+  .departure .btn {
+    padding-inline: var(--space-3);
+    font-size: var(--font-size-sm);
+    white-space: normal;
+  }
+
+  .departure-count {
+    display: none;
+  }
+
+  .departure-clear {
+    order: 1;
   }
 }
+</style>
 
-.priority-label {
-  font-weight: var(--font-weight-medium);
-}
-
-.priority-critical {
-  color: var(--color-severity-critical);
-  font-weight: var(--font-weight-semibold);
-}
-
-.priority-high {
-  color: var(--color-severity-major);
-}
-
-.priority-medium {
-  color: var(--color-text);
-}
-
-.priority-low {
-  color: var(--color-text-muted);
-}
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  list-style: none;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.tag-chip {
-  max-width: 100%;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-muted);
-  color: var(--color-text);
-  font-size: var(--font-size-xs);
-  line-height: var(--font-line-height-normal);
-}
-
-.pagination {
-  margin-top: var(--space-4);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.pagination-status {
-  font-size: var(--font-size-sm);
-}
-
-.pagination-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+<style>
+/* What has focus is not hidden under the bar */
+html:has(.departure) {
+  scroll-padding-bottom: 96px;
 }
 </style>

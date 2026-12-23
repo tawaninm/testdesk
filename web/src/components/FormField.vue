@@ -6,6 +6,8 @@ const props = defineProps<{
   label: string;
   error?: string;
   hint?: string;
+  /** The label is a stop on the line of the page. */
+  stop?: boolean;
 }>();
 
 const hintId = computed(() => `${props.id}-hint`);
@@ -22,7 +24,7 @@ const describedBy = computed(() => {
 
 <template>
   <div class="form-field">
-    <label class="form-field-label" :for="id">{{ label }}</label>
+    <label class="form-field-label" :class="{ 'stop-line': stop }" :data-stop="stop || undefined" :for="id">{{ label }}</label>
     <slot :input-id="id" :described-by="describedBy" :invalid="invalid" />
     <p v-if="hint" :id="hintId" class="form-field-hint">{{ hint }}</p>
     <p v-if="error" :id="errorId" class="form-field-error">{{ error }}</p>
@@ -38,9 +40,7 @@ const describedBy = computed(() => {
 }
 
 .form-field-label {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
+  font-weight: var(--font-weight-bold);
 }
 
 .form-field-hint {
@@ -50,8 +50,7 @@ const describedBy = computed(() => {
 
 .form-field-error {
   font-size: var(--font-size-xs);
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
 }
 </style>

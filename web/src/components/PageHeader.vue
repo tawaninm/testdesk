@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Page title on the navy band, joined to the shell above it. Actions go on the right, anything else (the result strip) below.
+// The title of a page, next to its line. Actions go on the right.
 import { onMounted, ref } from "vue";
 
 defineProps<{ title: string }>();
@@ -19,36 +19,30 @@ defineExpose({ focus });
 </script>
 
 <template>
-  <div class="page-header on-band">
-    <div class="page-header-inner">
-      <h1 ref="heading" tabindex="-1" class="wrap-anywhere">{{ title }}</h1>
-      <div v-if="$slots.actions" class="page-header-actions"><slot name="actions" /></div>
-    </div>
-    <slot />
+  <div class="page-header">
+    <h1 ref="heading" tabindex="-1" class="wrap-anywhere">{{ title }}</h1>
+    <div v-if="$slots.actions" class="page-header-actions"><slot name="actions" /></div>
   </div>
 </template>
 
 <style scoped>
 .page-header {
-  padding: var(--space-5) var(--page-gutter) var(--space-6);
-}
-
-.page-header-inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: end;
   justify-content: space-between;
-  gap: var(--space-3);
-  max-width: var(--page-width);
-  margin: 0 auto;
+  gap: var(--space-4) var(--space-6);
+  max-width: calc(var(--hang) + 1120px + var(--page-gutter));
+  padding: var(--header-top) var(--page-gutter) var(--space-6) var(--hang);
 }
 
-h1 { min-width: 0; }
+h1 {
+  min-width: 0;
+}
 
 .page-header-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 </style>

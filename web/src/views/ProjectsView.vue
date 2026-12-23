@@ -8,6 +8,7 @@ import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
+import { projectLine } from "../line/project-line.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 
@@ -16,9 +17,9 @@ const toast = useToastStore();
 
 const columns: DataTableColumn<ProjectSummary>[] = [
   { key: "name", label: "Name" },
-  { key: "role", label: "My role", value: (p) => p.myRole },
-  { key: "openBugs", label: "Open bugs", align: "right", value: (p) => String(p.openBugs) },
-  { key: "lastRun", label: "Last run" },
+  { key: "role", label: "My role", narrow: true, value: (p) => p.myRole },
+  { key: "openBugs", label: "Open bugs", align: "right", narrow: true, value: (p) => String(p.openBugs) },
+  { key: "lastRun", label: "Last run", align: "right", narrow: true },
 ];
 
 const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
@@ -130,11 +131,11 @@ async function handleCreate(event: Event): Promise<void> {
         :rows="projectsStore.projects"
         :row-key="(p) => p.id"
         caption="My projects"
+        own-stops
       >
         <template #cell-name="{ row }">
-          <RouterLink :to="`/projects/${encodeURIComponent(row.id)}`" class="project-link wrap-anywhere">
-            {{ row.name }}
-          </RouterLink>
+          <span class="station" data-line :style="{ '--line': projectLine(row.id) }" />
+          <RouterLink :to="`/projects/${encodeURIComponent(row.id)}`" class="project-link">{{ row.name }}</RouterLink>
         </template>
 
         <template #cell-lastRun="{ row }">
@@ -145,9 +146,9 @@ async function handleCreate(event: Event): Promise<void> {
     </AsyncState>
 
     <AppDialog :open="dialogOpen" title="New project" @opened="focusNameInput" @close="closeDialog">
-      <form novalidate class="dialog-form" @submit.prevent="handleCreate">
-        <div class="dialog-alert-region" aria-live="polite" aria-atomic="true">
-          <p v-if="dialogAlert" class="dialog-alert">{{ dialogAlert }}</p>
+      <form novalidate class="dialog-content" @submit.prevent="handleCreate">
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="dialogAlert" class="alert plate">{{ dialogAlert }}</p>
         </div>
 
         <FormField id="new-project-name" label="Name" :error="nameError">
@@ -191,38 +192,48 @@ async function handleCreate(event: Event): Promise<void> {
 </template>
 
 <style scoped>
+/* Every project is its own line, coming in from the edge of the page to its stop */
+.station {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--spine);
+  height: var(--line-width);
+  background-color: var(--line);
+  transform: translateY(-50%);
+}
+
+.station::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: calc(var(--line-width) + 14px);
+  aspect-ratio: 1;
+  border: 6px solid var(--color-text);
+  border-radius: 50%;
+  background-color: var(--color-surface);
+  transform: translate(-50%, -50%);
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+
+:deep(tbody tr) {
+  min-height: 84px;
+}
+
+:deep(tbody tr:hover) .station::after {
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
 .project-link {
-  display: block;
-  width: fit-content;
-  padding: calc(var(--space-1) / 2) 0;
-  font-weight: var(--font-weight-medium);
+  font-size: 1.5rem;
+  font-weight: var(--font-weight-bold);
+  line-height: var(--font-line-height-snug);
+  letter-spacing: var(--font-tracking-tight);
+  text-decoration: none;
 }
 
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-/* Always in the page so messages are announced; takes no room while empty */
-.dialog-alert-region:not(:has(p)) {
-  margin-bottom: calc(-1 * var(--space-4));
-}
-
-.dialog-alert {
-  padding: var(--space-3);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-muted);
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
-}
-
-.dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+.project-link:hover {
+  text-decoration: underline;
 }
 </style>

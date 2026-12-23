@@ -72,13 +72,9 @@ function handleCancel(): void {
     :aria-labelledby="titleId"
     @cancel.prevent="handleCancel"
   >
-    <div class="app-dialog-panel">
-      <div class="app-dialog-header">
-        <h2 :id="titleId" class="app-dialog-title">{{ title }}</h2>
-      </div>
-      <div class="app-dialog-body">
-        <slot />
-      </div>
+    <h2 :id="titleId" class="app-dialog-title plate wrap-anywhere">{{ title }}</h2>
+    <div class="app-dialog-body">
+      <slot />
     </div>
   </dialog>
 </template>
@@ -86,39 +82,42 @@ function handleCancel(): void {
 <style scoped>
 .app-dialog {
   width: calc(100% - var(--space-8));
-  max-width: calc(var(--space-10) * 12);
+  max-width: 520px;
   margin: auto;
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border: 2px solid var(--color-text);
   background-color: var(--color-surface);
   color: var(--color-text);
 }
 
 .app-dialog::backdrop {
-  background-color: color-mix(in srgb, var(--color-text) 45%, transparent);
+  background-color: color-mix(in srgb, var(--color-text) 55%, transparent);
 }
 
-.app-dialog-panel {
-  padding: var(--space-6);
+/* The black sign: a white hairline under the top edge, then the words */
+.app-dialog-title {
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  background: linear-gradient(var(--color-on-text) 0 0) 0 6px / 100% 2px no-repeat var(--color-text);
+  font-size: 1.5rem;
+}
+
+.app-dialog-body {
+  min-width: 0;
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+/* Shared by every dialog: message or fields, then the actions */
+.app-dialog-body :deep(.dialog-content) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-.app-dialog-header {
+.app-dialog-body :deep(.dialog-actions) {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-3);
-}
-
-.app-dialog-title {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-}
-
-.app-dialog-body {
-  min-width: 0;
+  margin-top: var(--space-2);
 }
 </style>

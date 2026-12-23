@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
-import BrandMark from "../components/BrandMark.vue";
+import { centreOf, type Point } from "../line/geometry.ts";
+import LineRoute from "../line/LineRoute.vue";
+import { projectLine } from "../line/project-line.ts";
+import { useRedraw } from "../line/use-redraw.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
@@ -44,8 +47,9 @@ const selectedProjectId = computed(() => {
 });
 
 const showProjectNav = computed(
-  () => Boolean(routeProjectId.value) && projectsStore.currentProjectStatus === "ready",
+  () => Boolean(routeProjectId.value) && !["not_found", "error"].includes(projectsStore.currentProjectStatus),
 );
+const lineColour = computed(() => (routeProjectId.value ? projectLine(routeProjectId.value) : undefined));
 
 interface NavItem {
   name: string;
@@ -80,6 +84,51 @@ function handleProjectChange(event: Event): void {
   }
 }
 
+// The nav is the line, and the page hangs from its own stop. Where that stop is decides where the content starts
+// (--spine). When that would leave the content too narrow, the line turns and runs down the left edge instead.
+const MIN_CONTENT = 520;
+const PAST_LAST_STOP = 24;
+
+const shell = ref<HTMLElement | null>(null);
+const main = ref<HTMLElement | null>(null);
+const branch = shallowRef<Point[]>([]);
+const trunk = shallowRef<Point[]>([]);
+const turned = ref(false);
+const turn = ref(12);
+
+function draw(): void {
+  const stage = shell.value;
+  const page = main.value;
+  if (!stage || !page) return;
+  const stop = stage.querySelector("[aria-current] [data-nav-stop]");
+  if (!stop) {
+    stage.style.removeProperty("--spine");
+    branch.value = trunk.value = [];
+    turned.value = false;
+    return;
+  }
+  const width = stage.clientWidth;
+  const phone = width < 768;
+  const [x, y] = centreOf(stop, stage);
+  const edge = phone ? 28 : 46;
+  const r = phone ? 12 : 17;
+  const turns = x - edge > 2 * r && (phone || width - x < MIN_CONTENT + 64);
+  const spine = turns ? edge : x;
+  turn.value = r;
+  turned.value = turns;
+  stage.style.setProperty("--spine", `${spine}px`);
+
+  const last = [...page.querySelectorAll("[data-stop]")].at(-1);
+  const end = last ? centreOf(last, stage)[1] + PAST_LAST_STOP : page.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
+  trunk.value = [[-20, y], [width + 20, y]];
+  branch.value = turns
+    ? [[x, y], [x, y + r], [x - r, y + 2 * r], [spine + r, y + 2 * r], [spine, y + 3 * r], [spine, end]]
+    : [[x, y], [x, end]];
+}
+
+const redraw = useRedraw(draw, () => [shell.value, main.value]);
+watch([() => route.path, showProjectNav], redraw, { flush: "post" });
+
 async function handleLogout(): Promise<void> {
   if (loggingOut.value) return;
   loggingOut.value = true;
@@ -95,50 +144,43 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <template>
-  <div class="app-shell">
-    <header class="app-header on-band">
-      <div class="header-inner">
-        <div class="header-left">
-          <RouterLink to="/projects" class="app-brand"><BrandMark /></RouterLink>
-          <div class="switcher">
-            <label class="switcher-label" for="project-switcher">Project</label>
-            <select
-              id="project-switcher"
-              class="select switcher-select"
-              :value="selectedProjectId"
-              @change="handleProjectChange"
-            >
-              <option value="" disabled>Select project</option>
-              <option v-for="proj in switcherOptions" :key="proj.id" :value="proj.id">{{ proj.name }}</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="header-right">
-          <span class="user-name wrap-anywhere">{{ auth.user?.displayName }}</span>
-          <button type="button" class="btn btn-sm log-out" :disabled="loggingOut" @click="handleLogout">
-            Log out
-          </button>
-        </div>
+  <div ref="shell" class="app-shell" :class="{ 'is-turned': turned }" :style="{ '--line': lineColour }">
+    <LineRoute v-if="branch.length" :points="branch" :trunk="trunk" :radius="turn" cap :draw-key="route.path" />
+    <header class="app-header">
+      <RouterLink to="/projects" class="wordmark">testdesk</RouterLink>
+      <div class="switcher">
+        <span v-if="lineColour" class="switcher-line" data-line />
+        <label class="sr-only" for="project-switcher">Project</label>
+        <select
+          id="project-switcher"
+          class="switcher-select"
+          :value="selectedProjectId"
+          @change="handleProjectChange"
+        >
+          <option value="" disabled>Select project</option>
+          <option v-for="proj in switcherOptions" :key="proj.id" :value="proj.id">{{ proj.name }}</option>
+        </select>
       </div>
-      <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
-        <ul class="nav-list">
-          <li v-for="item in navItems" :key="item.to" class="nav-item">
-            <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
-              <a
-                :href="href"
-                class="nav-link"
-                :aria-current="isNavActive(item) ? 'page' : undefined"
-                @click="navigate"
-              >
-                {{ item.name }}
-              </a>
-            </RouterLink>
-          </li>
-        </ul>
-      </nav>
+      <span class="user-name muted">{{ auth.user?.displayName }}</span>
+      <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
     </header>
-    <main class="app-main">
+    <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
+      <ul class="nav-list">
+        <li v-for="item in navItems" :key="item.to">
+          <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
+            <a
+              :href="href"
+              class="nav-link"
+              :aria-current="isNavActive(item) ? 'page' : undefined"
+              @click="navigate"
+            >
+              {{ item.name }}<span class="nav-stop" data-nav-stop />
+            </a>
+          </RouterLink>
+        </li>
+      </ul>
+    </nav>
+    <main ref="main">
       <RouterView />
     </main>
   </div>
@@ -146,133 +188,169 @@ async function handleLogout(): Promise<void> {
 
 <style scoped>
 .app-shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  --line-width: var(--line-width-app);
+  --reach: 36px;
+  --spine: 120px;
+  --hang: calc(var(--spine) + var(--reach));
+  --header-top: 28px;
+  position: relative;
+  min-height: 100dvh;
 }
 
-.header-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-6);
-  max-width: calc(var(--page-width) + 2 * var(--page-gutter));
-  margin: 0 auto;
-  padding: var(--space-3) var(--page-gutter);
+/* The line passes above the title on its way to the edge */
+.is-turned {
+  --header-top: 56px;
 }
 
-.header-left {
+.app-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-6);
-  min-width: 0;
-  flex: 1 1 auto;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-5) var(--page-gutter) 18px;
 }
 
-.app-brand {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height-sm);
-  color: inherit;
-  text-decoration: none;
+.wordmark:hover {
+  text-decoration: underline;
 }
 
 .switcher {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   min-width: 0;
-  flex: 0 1 calc(var(--space-10) * 8);
 }
 
-.switcher-label {
-  color: var(--color-band-text-muted);
+.switcher-line {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: var(--line);
 }
 
 .switcher-select {
-  text-overflow: ellipsis;
-  border-color: var(--color-band-border);
-  background-color: var(--color-band-surface);
-  color: var(--color-band-text);
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
   min-width: 0;
+  max-width: min(420px, 100%);
+  min-height: var(--control-height-sm);
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid var(--color-text);
+  background-color: var(--color-surface);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .user-name {
-  max-width: calc(var(--space-10) * 4);
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-band-text-muted);
-}
-
-.log-out {
-  border-color: var(--color-band-border);
-  background: none;
-  color: inherit;
-}
-
-.log-out:hover:not(:disabled) {
-  background-color: var(--color-band-text);
-  color: var(--color-band-surface);
-}
-
-.project-nav {
-  overflow-x: auto;
 }
 
 .nav-list {
   display: flex;
-  gap: var(--space-5);
-  width: max-content;
-  min-width: 100%;
-  max-width: none;
-  padding: 0 max(var(--page-gutter), calc((100vw - var(--page-width)) / 2));
-  list-style: none;
+  gap: var(--space-6);
+  padding: 0 var(--page-gutter);
 }
 
+/* The label and its stop are one link; the line runs behind the stop */
 .nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height-touch);
-  color: var(--color-band-text-muted);
+  position: relative;
+  z-index: 1;
+  display: block;
+  padding: 2px 0 46px;
+  font-size: 1.1875rem;
   text-decoration: none;
   white-space: nowrap;
 }
 
-.nav-link:focus-visible {
-  outline-offset: -3px;
-}
-
 .nav-link:hover {
-  color: var(--color-band-text);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 
-/* Yellow marks where you are, here and on the result strip */
 .nav-link[aria-current="page"] {
-  color: var(--color-band-text);
-  font-weight: var(--font-weight-semibold);
-  box-shadow: inset 0 -3px 0 var(--color-here);
+  font-weight: var(--font-weight-bold);
 }
 
-.app-main {
-  flex: 1 1 auto;
-  min-width: 0;
+.nav-stop {
+  position: absolute;
+  bottom: 14px;
+  left: 7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--color-surface);
+  transform: translate(-50%, 50%);
+}
+
+[aria-current="page"] .nav-stop {
+  width: 32px;
+  height: 32px;
+  border: 6px solid var(--color-text);
+}
+
+@media (min-width: 1000px) {
+  .nav-list {
+    gap: var(--space-10);
+  }
 }
 
 @media (width < 768px) {
-  .header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  .header-left { display: contents; }
-  .header-right { justify-self: end; max-width: 100%; }
-  .nav-list { gap: var(--space-4); }
-  .switcher { order: 3; grid-column: 1 / -1; }
-  .switcher-select { min-height: var(--control-height-touch); }
+  .app-shell {
+    --line-width: var(--line-width-narrow);
+    --reach: 28px;
+    --spine: 28px;
+    --header-top: 40px;
+  }
+
+  .app-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    padding-block: 14px;
+  }
+
+  .user-name {
+    max-width: 100%;
+  }
+
+  .switcher {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .switcher-select {
+    flex: 1;
+    max-width: none;
+    min-height: var(--control-height-md);
+  }
+
+  .nav-list {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .nav-link {
+    padding: 6px 0 38px;
+    font-size: clamp(0.75rem, 3.7vw, 0.9375rem);
+  }
+
+  .nav-stop {
+    bottom: 11px;
+    width: 10px;
+    height: 10px;
+  }
+
+  [aria-current="page"] .nav-stop {
+    width: 26px;
+    height: 26px;
+    border-width: 5px;
+  }
 }
 </style>

@@ -39,10 +39,10 @@ const columns = computed<DataTableColumn<Member>[]>(() => {
   const base: DataTableColumn<Member>[] = [
     { key: "displayName", label: "Name", value: (m) => m.displayName },
     { key: "email", label: "Email", value: (m) => m.email },
-    { key: "role", label: "Role", value: (m) => m.role },
+    { key: "role", label: "Role", narrow: true, value: (m) => m.role },
   ];
   if (isOwner.value) {
-    base.push({ key: "actions", label: "Actions", align: "right" });
+    base.push({ key: "actions", label: "", align: "right", narrow: true });
   }
   return base;
 });
@@ -160,7 +160,7 @@ async function handleRemove(member: Member): Promise<void> {
     <form
       v-if="isOwner"
       novalidate
-      class="add-member-form surface-card"
+      class="add-member-form"
       @submit.prevent="handleAddMember"
     >
       <div class="add-member-field">
@@ -199,11 +199,13 @@ async function handleRemove(member: Member): Promise<void> {
         :row-key="(m) => m.userId"
         caption="Project members"
       >
+        <template #header-actions><span class="sr-only">Actions</span></template>
+        <template #cell-displayName="{ row }"><b>{{ row.displayName }}</b></template>
         <template #cell-actions="{ row }">
           <button
             v-if="isOwner"
             type="button"
-            class="btn btn-sm btn-danger"
+            class="btn btn-sm"
             :disabled="removingId === row.userId"
             @click="handleRemove(row)"
           >
@@ -223,31 +225,27 @@ async function handleRemove(member: Member): Promise<void> {
 }
 
 .add-member-form {
-  padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--space-3);
 }
 
-.add-member-action {
-  display: flex;
-  align-items: flex-start;
+.add-member-action .btn {
+  width: 100%;
+}
+
+b {
+  font-size: var(--font-size-lg);
+  line-height: var(--font-line-height-snug);
 }
 
 @media (min-width: 768px) {
-  .add-member-field {
-    flex: 0 1 calc(var(--space-10) * 12);
-    min-width: 0;
-  }
-
   .add-member-form {
-    flex-direction: row;
-    align-items: flex-start;
+    grid-template-columns: minmax(0, 440px) auto;
+    justify-content: start;
   }
 
   .add-member-action {
     padding-top: calc(1lh + var(--space-1)); /* level with the input, below its label */
-    flex-shrink: 0;
   }
 }
 </style>

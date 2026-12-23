@@ -57,6 +57,12 @@ def pages_calls() -> set[tuple[str, str]]:
     return {(m, re.sub(r"\{[^}]+\}", "{}", p)) for m, p in API_CALL.findall(read("docs/pages.md"))}
 
 
+def luminance(hex_colour: str) -> float:
+    channels = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def docs() -> None:
     pages = read("docs/pages.md")
     for s in SCREENS:
@@ -71,6 +77,11 @@ def docs() -> None:
     for group in ("color", "space", "radius", "font"):
         if group not in tokens:
             fail(f"design/tokens.json has no '{group}' group")
+    # A project's colour is picked by its id, so every one of them must carry white text (WCAG 1.4.3)
+    for name, value in tokens["color"]["line"].items():
+        ratio = 1.05 / (luminance(value) + 0.05)
+        if ratio < 4.5:
+            fail(f"color.line.{name} {value} is {ratio:.2f}:1 with white, needs 4.5:1")
     if not pages_calls():
         fail("docs/pages.md lists no API calls")
     print(f"docs: {len(SCREENS)} screens, {len(pages_calls())} API calls, token groups ok")

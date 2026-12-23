@@ -2,7 +2,6 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { ApiError, formatRateLimitMessage, isTransientError } from "../api/client.ts";
-import BrandMark from "../components/BrandMark.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import SampleRun from "../run/SampleRun.vue";
@@ -185,15 +184,12 @@ async function handleSignup(event: Event): Promise<void> {
 </script>
 
 <template>
-  <main class="auth-page">
-    <div class="auth-brand on-band"><BrandMark /></div>
-    <section class="auth-card" aria-labelledby="auth-title">
-      <div class="auth-header">
-        <h1 id="auth-title">Write test cases, run them, report what broke</h1>
-        <p class="muted">A test desk for small QA teams.</p>
-      </div>
+  <main class="login">
+    <section class="account" aria-labelledby="auth-title">
+      <p class="wordmark">testdesk</p>
+      <h1 id="auth-title">Write test cases, run them, report what broke.</h1>
 
-      <div class="tab-list" role="tablist" aria-label="Account access">
+      <div class="tab-list" role="tablist" data-part="tabs" aria-label="Account access">
         <button
           id="tab-login"
           ref="loginTabRef"
@@ -224,8 +220,8 @@ async function handleSignup(event: Event): Promise<void> {
         </button>
       </div>
 
-      <div class="form-alert-region" aria-live="polite" aria-atomic="true">
-        <p v-if="formAlert" class="form-alert">{{ formAlert }}</p>
+      <div class="alert-region" aria-live="polite" aria-atomic="true">
+        <p v-if="formAlert" class="alert plate">{{ formAlert }}</p>
       </div>
 
       <div
@@ -241,6 +237,7 @@ async function handleSignup(event: Event): Promise<void> {
                 :id="inputId"
                 v-model="loginEmail"
                 type="email"
+                data-part="email"
                 autocomplete="email"
                 class="input"
                 :aria-invalid="invalid ? 'true' : undefined"
@@ -256,6 +253,7 @@ async function handleSignup(event: Event): Promise<void> {
                 :id="inputId"
                 v-model="loginPassword"
                 type="password"
+                data-part="password"
                 autocomplete="current-password"
                 class="input"
                 :aria-invalid="invalid ? 'true' : undefined"
@@ -265,7 +263,7 @@ async function handleSignup(event: Event): Promise<void> {
             </template>
           </FormField>
 
-          <button type="submit" class="btn btn-primary auth-submit" :disabled="submitting">
+          <button type="submit" class="btn btn-primary auth-submit" data-part="send" :disabled="submitting">
             {{ submitting && mode === "login" ? "Logging in" : "Log in" }}
           </button>
         </form>
@@ -303,6 +301,7 @@ async function handleSignup(event: Event): Promise<void> {
                 :id="inputId"
                 v-model="signupEmail"
                 type="email"
+                data-part="email"
                 autocomplete="email"
                 class="input"
                 :aria-invalid="invalid ? 'true' : undefined"
@@ -323,6 +322,7 @@ async function handleSignup(event: Event): Promise<void> {
                 :id="inputId"
                 v-model="signupPassword"
                 type="password"
+                data-part="password"
                 autocomplete="new-password"
                 class="input"
                 :aria-invalid="invalid ? 'true' : undefined"
@@ -332,77 +332,58 @@ async function handleSignup(event: Event): Promise<void> {
             </template>
           </FormField>
 
-          <button type="submit" class="btn btn-primary auth-submit" :disabled="submitting">
+          <button type="submit" class="btn btn-primary auth-submit" data-part="send" :disabled="submitting">
             {{ submitting && mode === "signup" ? "Signing up" : "Sign up" }}
           </button>
         </form>
       </div>
     </section>
-    <SampleRun class="auth-sample" />
+    <SampleRun class="sample" />
   </main>
 </template>
 
 <style scoped>
-.auth-page {
-  min-height: 100vh;
+/* Three columns: the form, the line with its stops, the case. The line itself is drawn by SampleRun, on this stage. */
+.login {
+  --line-width: var(--line-width-login);
+  position: relative;
   display: grid;
-  grid-template-rows: auto auto 1fr;
-  background-color: var(--color-surface);
+  grid-template-columns: 330px 256px minmax(0, 1fr);
+  min-height: 100dvh;
+  padding: var(--space-10) var(--space-12) 0;
 }
 
-.auth-brand {
-  padding: var(--space-4) var(--page-gutter);
-}
-
-.auth-card {
+.account {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-8) var(--page-gutter) var(--space-10);
+  gap: var(--space-4);
+  padding-bottom: 200px; /* the line turns under the form */
 }
 
-.auth-sample {
-  padding: var(--space-8) var(--page-gutter) var(--space-10);
+.sample {
+  grid-column: 3;
+  padding-bottom: 170px; /* and runs under the case */
 }
 
-/* Form on the left, the sample run beside it; the band runs along the top and down the right */
-@media (min-width: 1024px) {
-  .auth-page {
-    grid-template: auto 1fr / minmax(400px, 2fr) 3fr;
-  }
-
-  .auth-brand { grid-column: 1 / -1; }
-
-  .auth-card,
-  .auth-sample {
-    padding: var(--space-10) clamp(var(--space-8), 5vw, calc(var(--space-10) * 2));
-  }
-
-  .auth-card > *,
-  .auth-sample > :deep(*) { max-width: 720px; }
-}
-
-.auth-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+h1 {
+  margin: 18px 0 var(--space-3);
+  font-size: 1.75rem;
 }
 
 .tab-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--color-border);
-  gap: var(--space-2);
+  display: flex;
+  gap: var(--space-6);
 }
 
 .tab-btn {
-  min-height: var(--control-height-md);
-  padding: 0 var(--space-3);
+  min-height: var(--control-height-sm);
+  padding: 0;
   border: 0;
-  border-bottom: calc(var(--space-1) / 2) solid transparent;
-  background: transparent;
+  border-bottom: 4px solid transparent;
+  background: none;
   color: var(--color-text-muted);
-  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 
@@ -411,33 +392,50 @@ async function handleSignup(event: Event): Promise<void> {
 }
 
 .tab-btn[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-accent);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* Always in the page so messages are announced; takes no room while empty */
-.form-alert-region:not(:has(p)) {
-  margin-bottom: calc(-1 * var(--space-5));
-}
-
-.form-alert {
-  padding: var(--space-3);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-muted);
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
+  border-color: var(--color-text);
+  color: var(--color-text);
 }
 
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 28px;
+  margin-top: var(--space-2);
 }
 
 .auth-submit {
   width: 100%;
+}
+
+/* One column, with the line down the right edge */
+@media (width <= 1100px) {
+  .login {
+    --line-width: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 22px 72px 0 var(--space-4);
+  }
+
+  .account {
+    padding-bottom: 0;
+  }
+
+  .sample {
+    grid-column: 1;
+    padding: 64px 0 var(--space-10);
+  }
+
+  /* The result buttons close the line, so they reach across it */
+  .sample :deep(.sign) {
+    position: relative;
+    z-index: 1;
+    margin-right: -56px;
+  }
+
+  h1 {
+    margin-top: 6px;
+  }
 }
 </style>

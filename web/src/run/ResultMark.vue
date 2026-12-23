@@ -1,63 +1,61 @@
 <script setup lang="ts">
-// One shape per result, so a result is readable without colour: circle, diamond, square, bar, empty ring.
+// One shape per result: ringed tick, diamond with a cross, square with two bars, short bar, plain dot. Black and white
+// only, because colour belongs to the line. It is drawn in currentColor on the colour of --mark-on.
 import type { Result } from "./results.ts";
 
-defineProps<{ result: Result; onBand?: boolean }>();
+defineProps<{ result: Result }>();
 </script>
 
 <template>
-  <span class="mark" :class="[`is-${result}`, { 'on-band': onBand }]" aria-hidden="true">
-    <svg v-if="result !== 'untested'" viewBox="0 0 16 16">
-      <path v-if="result === 'pass'" d="M3 8.6l3.3 3.3L13 4.6" />
-      <path v-else-if="result === 'fail'" d="M4 4l8 8M12 4l-8 8" />
-      <path v-else-if="result === 'blocked'" d="M5.5 3.5v9M10.5 3.5v9" />
-      <path v-else d="M3.5 4l4 4-4 4M8.5 4l4 4-4 4" />
-    </svg>
-  </span>
+  <svg viewBox="0 0 36 36" aria-hidden="true">
+    <circle v-if="result === 'untested'" class="on" cx="18" cy="18" r="7" />
+    <template v-else-if="result === 'pass'">
+      <circle class="on ring" cx="18" cy="18" r="15" />
+      <path class="ink-stroke" d="m11.500 18.500 4.500 4.500 8.500-9.500" />
+    </template>
+    <template v-else-if="result === 'fail'">
+      <path class="ink" d="M18-3 39 18 18 39-3 18Z" />
+      <path class="on-stroke" d="m11.500 11.500 13 13m0-13-13 13" />
+    </template>
+    <template v-else-if="result === 'blocked'">
+      <path class="ink" d="M2 2h32v32H2Z" />
+      <path class="on-stroke" d="M13 9v18M23 9v18" />
+    </template>
+    <template v-else>
+      <path class="ink" d="M-1 11h38v14H-1Z" />
+      <path class="on-stroke" d="M8 18h20" />
+    </template>
+  </svg>
 </template>
 
 <style scoped>
-.mark {
-  --mark: var(--color-untested);
-  --glyph: var(--color-surface);
-  --hole: var(--color-surface);
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background-color: var(--mark);
-  transition: background-color var(--motion-fast) var(--motion-ease);
-}
-
-.on-band {
-  --mark: var(--color-band-border);
-  --glyph: var(--color-band-on-mark);
-  --hole: var(--color-band-surface);
-}
-
-.is-pass { --mark: var(--color-pass); }
-.is-fail { --mark: var(--color-fail); border-radius: 0; rotate: 45deg; scale: 0.9; }
-.is-blocked { --mark: var(--color-blocked); border-radius: 3px; }
-.is-skipped { --mark: var(--color-skipped); border-radius: 4px; height: 14px; }
-.is-untested { background-color: var(--hole); border: 3px solid var(--mark); }
-
-.on-band.is-pass { --mark: var(--color-band-pass); }
-.on-band.is-fail { --mark: var(--color-band-fail); }
-.on-band.is-blocked { --mark: var(--color-band-blocked); }
-.on-band.is-skipped { --mark: var(--color-band-skipped); }
-
 svg {
-  width: 14px;
-  height: 14px;
+  display: block;
+  width: 36px;
+  height: 36px;
+  overflow: visible;
   fill: none;
-  stroke: var(--glyph);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke-width: 4.5;
 }
 
-.is-fail svg { rotate: -45deg; }
+.on {
+  fill: var(--mark-on, var(--color-surface));
+}
+
+.ink {
+  fill: currentColor;
+}
+
+.ring {
+  stroke: currentColor;
+  stroke-width: 6;
+}
+
+.ink-stroke {
+  stroke: currentColor;
+}
+
+.on-stroke {
+  stroke: var(--mark-on, var(--color-surface));
+}
 </style>

@@ -8,13 +8,12 @@ const toast = useToastStore();
   <div class="live-toast-region" aria-live="polite" aria-atomic="true">
     <div
       v-if="toast.message"
-      class="live-toast surface-card"
-      :class="{ 'live-toast-error': toast.tone === 'error' }"
+      class="live-toast plate"
     >
-      <p class="live-toast-text wrap-anywhere">{{ toast.message }}</p>
+      <p class="wrap-anywhere">{{ toast.message }}</p>
       <button
         type="button"
-        class="btn btn-sm live-toast-dismiss"
+        class="btn btn-sm"
         aria-label="Dismiss notification"
         @click="toast.clear()"
       >
@@ -30,35 +29,24 @@ const toast = useToastStore();
   right: var(--space-4);
   bottom: var(--space-4);
   z-index: 20;
+  width: 420px;
   max-width: calc(100% - var(--space-8));
-  width: calc(var(--space-10) * 9);
   pointer-events: none;
 }
 
+/* The white edge keeps it apart from another black plate behind it */
 .live-toast {
-  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-color: var(--color-border-strong);
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  font-weight: var(--font-weight-bold);
+  pointer-events: auto;
 }
 
-.live-toast-error {
-  border-color: var(--color-danger);
-}
-
-.live-toast-error .live-toast-text {
-  color: var(--color-danger);
-  font-weight: var(--font-weight-medium);
-}
-
-.live-toast-text {
-  font-size: var(--font-size-sm);
-}
-
-.live-toast-dismiss {
+.btn {
   flex-shrink: 0;
 }
 </style>

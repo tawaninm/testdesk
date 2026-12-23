@@ -1,7 +1,7 @@
 // The sample run on /login: a visitor tries the result keys before having an account (docs/pages.md, Screen: login).
 import { button, checkEveryWidth, expectAnnounced, field, resultButton } from "../support/e2e.ts";
 
-const demo = () => cy.contains("section", "Try a test run");
+const demo = () => cy.get('section[aria-label="Sample run"]');
 const cell = (n: number) => demo().find("ol button").eq(n - 1);
 const press = (key: string) => cy.focused().type(key);
 

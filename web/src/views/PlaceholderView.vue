@@ -10,6 +10,6 @@ const heading = computed(() => route.meta.heading ?? route.meta.title ?? "Projec
 <template>
   <PageHeader :title="heading" />
   <div class="page-body">
-    <p class="muted">This screen is not built yet.</p>
+    <p class="stop-line" data-stop>This screen is not built yet.</p>
   </div>
 </template>
