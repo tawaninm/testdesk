@@ -61,7 +61,7 @@ export const createErrorHandler = (log: LogFn): ErrorRequestHandler => (err, req
   }
 
   if (err instanceof AppError) {
-    if (err.status >= 500) logFailure(log, req, err.status, err);
+    if (err.status >= 500 && err.code !== "mail_not_sent") logFailure(log, req, err.status, err);
     if (err.headers) {
       for (const [key, value] of Object.entries(err.headers)) {
         res.setHeader(key, value);

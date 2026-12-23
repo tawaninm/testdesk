@@ -1,9 +1,10 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
 import type { LogFn } from "../app.ts";
-import { AppError, NotFoundError, UnauthenticatedError } from "../errors.ts";
+import { NotFoundError, UnauthenticatedError } from "../errors.ts";
 import { readCookie } from "../middleware/session.ts";
 import { validateBody } from "../middleware/validateBody.ts";
+import type { Mailer } from "../ports.ts";
 import {
   formatClearSessionCookie,
   formatSessionCookie,
@@ -22,6 +23,13 @@ import {
   startOAuthLogin,
   type ConfiguredProviders,
 } from "../services/oauthService.ts";
+import {
+  createVerificationToken,
+  resendVerification,
+  sendSignupVerificationMail,
+  verifyEmail,
+  type VerifyEmailInput,
+} from "../services/verificationService.ts";
 
 export interface AuthRouterDeps {
   pool: Pool;
@@ -31,6 +39,7 @@ export interface AuthRouterDeps {
   signupsPerIp: number;
   providers: ConfiguredProviders;
   oauthPerIp: number;
+  mailer?: Mailer;
 }
 
 export function createAuthRouter({
@@ -41,12 +50,24 @@ export function createAuthRouter({
   signupsPerIp,
   providers,
   oauthPerIp,
+  mailer,
 }: AuthRouterDeps): Router {
   const router = Router();
   const oauthCtx = { pool, log, origin, oauthPerIp };
+  const verificationCtx = { pool, log, origin, mailer };
 
   router.post("/auth/signup", validateBody("post", "/auth/signup"), async (req, res) => {
-    const { user, sid } = await signupUser(pool, req.body as SignupInput, req.ip ?? "unknown", signupsPerIp);
+    const verification = mailer ? createVerificationToken() : undefined;
+    const { user, sid } = await signupUser(
+      pool,
+      req.body as SignupInput,
+      req.ip ?? "unknown",
+      signupsPerIp,
+      verification?.tokenHash,
+    );
+    if (verification) {
+      await sendSignupVerificationMail(verificationCtx, user.email, verification.token);
+    }
     res.setHeader("Set-Cookie", formatSessionCookie(sid));
     res.status(201).json(user);
   });
@@ -107,10 +128,26 @@ export function createAuthRouter({
     res.redirect(302, result.location);
   });
 
-  // In the contract, not built yet (L4)
-  const notBuilt: RequestHandler = (_req, _res, next) => next(new AppError(501, "not_implemented", "Not built yet"));
-  router.post("/auth/verify-email", notBuilt);
-  router.post("/auth/verify-email/resend", notBuilt);
+  router.post(
+    "/auth/verify-email",
+    requireSession,
+    validateBody("post", "/auth/verify-email"),
+    async (req, res) => {
+      if (!req.user) {
+        throw new UnauthenticatedError();
+      }
+      const user = await verifyEmail(pool, req.user.id, (req.body as VerifyEmailInput).token);
+      res.status(200).json(user);
+    },
+  );
+
+  router.post("/auth/verify-email/resend", requireSession, async (req, res) => {
+    if (!req.user) {
+      throw new UnauthenticatedError();
+    }
+    await resendVerification(verificationCtx, req.user.id);
+    res.status(204).end();
+  });
 
   return router;
 }
