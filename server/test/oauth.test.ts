@@ -334,6 +334,12 @@ describe("AC18 the page after the login", () => {
     expect(await landing(next)).toBe(ORIGIN + next);
   });
 
+  it.each(["/verify-email#token=abc", "/Verify-Email/#token=abc", "/x/../verify-email?a=1#token=abc"])("never carries the token of a mail link: %s", async (next) => {
+    const to = await landing(next);
+    expect(to.toLowerCase()).toContain("/verify-email");
+    expect(to).not.toContain("token");
+  });
+
   it("can hold Thai", async () => {
     const to = new URL(await landing("/projects/7/cases?q=จ่ายเงิน"));
     expect(to.origin + to.pathname).toBe(`${ORIGIN}/projects/7/cases`);

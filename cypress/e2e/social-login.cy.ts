@@ -37,13 +37,12 @@ function logIn(email: string) {
 }
 
 describe("the links on the login page", () => {
-  it("stand on both tabs, in one row right under the submit button, and keep the page that was asked for", () => {
+  it("stand on both tabs, right under the submit button, and keep the page that was asked for", () => {
     cy.visit("/login?next=%2Fdocs%23runs");
     for (const [name, submit] of [["Log in", "Log in"], ["Sign up", "Sign up"]] as const) {
       tab(name).click();
-      cy.contains("Or continue with").should("be.visible");
       for (const provider of PROVIDERS) {
-        providerLink(provider).should("have.attr", "aria-label", `Continue with ${provider}`).and("contain.text", provider)
+        providerLink(provider).should(([link]) => expect(link!.innerText.trim()).to.equal(`Continue with ${provider}`))
           .invoke("attr", "href").then((href) => expect(next(href)).to.equal("/docs#runs"));
       }
       button(submit).then(([above]) => {
@@ -52,11 +51,16 @@ describe("the links on the login page", () => {
             const [a, b, c] = [above!, google!, github!].map((el) => el.getBoundingClientRect());
             expect(b!.top, "under the button").to.be.at.least(a!.bottom);
             expect(b!.top - a!.bottom, "with nothing between them").to.be.at.most(40);
-            expect(c!.top, "one row").to.be.closeTo(b!.top, 1);
+            expect(c!.top - b!.bottom, "one under the other").to.be.within(8, 16);
+            expect(c!.width, "as wide").to.be.closeTo(b!.width, 1);
           });
         });
       });
     }
+    cy.viewport(768, 800);
+    providerLink("Google").then(([google]) => providerLink("GitHub").should(([github]) => {
+      expect(github!.getBoundingClientRect().top, "side by side where both fit").to.be.closeTo(google!.getBoundingClientRect().top, 1);
+    }));
   });
 
   it("are reached with Tab, right after the submit button, and show where the focus is", () => {
@@ -82,7 +86,7 @@ describe("the links on the login page", () => {
       cy.visit("/login");
       cy.wait("@asked");
       button("Log in").should("be.enabled");
-      cy.contains("Or continue with").should("not.exist");
+      cy.get('a[href*="/api/auth/oauth/"]').should("not.exist");
       cy.get('[aria-live="polite"]').should(($all) => expect($all.text()).not.to.match(/google|github|try again/i));
     }
   });
@@ -148,6 +152,18 @@ describe("login with a provider", () => {
   });
 });
 
+describe("a login with a provider that failed, for somebody who is logged in", () => {
+  it("says so on the projects", () => {
+    newcomer();
+    cy.visit("/projects");
+    providerLink("Google").click();
+    atProvider("Google", "nobody@example.test", { answer: "Cancel" });
+    cy.location("pathname").should("eq", "/projects");
+    expectAnnounced("You cancelled the login.");
+    cy.location("search").should("eq", "");
+  });
+});
+
 describe("the page behind the link of the mail", () => {
   it("verifies the account that is logged in, and takes the token out of the address", () => {
     newcomer().then(({ email }) => {
@@ -195,6 +211,39 @@ describe("the page behind the link of the mail", () => {
           expectAnnounced(`Mail sent to ${me.email}`);
           mailsTo(me.email).should("have.length", 2);
           api<S["User"]>("GET", "/auth/me").its("emailVerified").should("equal", false);
+        });
+      });
+    });
+  });
+
+  it("logged out, with Google instead of the password: that verified it, and the page says so", () => {
+    newcomer().then(({ email }) => {
+      mailLink(email).then((link) => {
+        cy.clearCookies();
+        cy.visit(link);
+        cy.contains("main a", "Log in").click();
+        providerLink("Google").click();
+        atProvider("Google", email);
+        cy.location("pathname").should("eq", "/verify-email");
+        heading("Your email is verified");
+      });
+    });
+  });
+
+  it("a second link in the same tab is checked too, and the browser history keeps no token", () => {
+    newcomer("Stranger").then((stranger) => {
+      mailLink(stranger.email).then((theirs) => {
+        newcomer("Me").then((me) => {
+          mailLink(me.email).then((mine) => {
+            cy.visit(theirs);
+            heading("This link does not work any more");
+            cy.visit(mine); // only the hash changes, so the page is not loaded again
+            heading("Your email is verified").should("have.focus");
+            cy.location("hash").should("eq", "");
+            cy.window().then((win) => {
+              for (const link of [theirs, mine]) expect(JSON.stringify(win.history.state)).not.to.contain(link.split("token=")[1]);
+            });
+          });
         });
       });
     });
@@ -369,7 +418,7 @@ describe("the session ends for an account without a password", () => {
       field("Expected result").type("It opens");
       cy.clearCookies();
       button("Save").click();
-      dialog().should("contain.text", "Your session ended").and("contain.text", "Or log in with");
+      dialog().should("contain.text", "Your session ended").and("contain.text", "Continue with Google");
       test(email);
     });
   }
