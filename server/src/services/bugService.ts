@@ -17,7 +17,7 @@ import {
   type Severity,
 } from "../repositories/bugRepository.ts";
 import { withTransaction } from "../repositories/projectRepository.ts";
-import { canTransition, nextStatuses } from "./bugStatus.ts";
+import { canTransition, nextStatuses, OPEN_BUG_STATUSES } from "./bugStatus.ts";
 import { isValidUuid } from "./projectService.ts";
 
 export type Bug = components["schemas"]["Bug"];
@@ -29,7 +29,7 @@ export type ListBugsResponse =
   operations["listBugs"]["responses"]["200"]["content"]["application/json"];
 
 export interface ListBugsQuery {
-  status?: BugStatus;
+  status?: BugStatus | "not_fixed";
   severity?: Severity;
   page: number;
   pageSize: number;
@@ -137,7 +137,7 @@ export async function listBugs(
   const offset = (query.page - 1) * query.pageSize;
   const { rows, total } = await listProjectBugs(pool, {
     projectId,
-    status: query.status,
+    statuses: query.status === "not_fixed" ? OPEN_BUG_STATUSES : query.status && [query.status],
     severity: query.severity,
     limit: query.pageSize,
     offset,

@@ -519,7 +519,10 @@ paths:
       operationId: listBugs
       summary: Bug reports, newest first
       parameters:
-        - { name: status, in: query, schema: { $ref: '#/components/schemas/BugStatus' } }
+        - name: status
+          in: query
+          description: A bug status, or `not_fixed` for open, in_progress and reopened together (what the dashboard counts).
+          schema: { type: string, enum: [open, in_progress, fixed, verified, closed, reopened, not_fixed] }
         - { name: severity, in: query, schema: { $ref: '#/components/schemas/Severity' } }
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'

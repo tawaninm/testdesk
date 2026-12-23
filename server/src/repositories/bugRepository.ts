@@ -42,7 +42,7 @@ export type CreateBugRowResult =
 
 export interface ListBugsRowQuery {
   projectId: string;
-  status?: BugStatus;
+  statuses?: readonly BugStatus[];
   severity?: Severity;
   limit: number;
   offset: number;
@@ -223,9 +223,9 @@ export async function listProjectBugs(
   const conditions = ["b.project_id = $1", "b.deleted_at IS NULL"];
   const params: unknown[] = [query.projectId];
 
-  if (query.status !== undefined) {
-    params.push(query.status);
-    conditions.push(`b.status = $${params.length}`);
+  if (query.statuses !== undefined) {
+    params.push(query.statuses);
+    conditions.push(`b.status = ANY($${params.length}::text[])`);
   }
 
   if (query.severity !== undefined) {

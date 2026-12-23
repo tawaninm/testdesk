@@ -259,6 +259,30 @@ describe("listing bugs", () => {
     expect(await ids("severity=critical&pageSize=1&page=2")).toEqual([a.id]);
   });
 
+  // The dashboard counts these three statuses as open and links here: the list has to show the same bugs.
+  it("status=not_fixed lists exactly the bugs the dashboard counts as open", async () => {
+    const { client, p, create } = await failedCase();
+    const at = async (title: string, moves: S["BugStatus"][]) => {
+      const bug = ok<S["Bug"]>(await create(bugInput({ title, severity: "critical" })), 201);
+      for (const to of moves) ok(await client.post(`/projects/${p.id}/bugs/${bug.id}/transition`, { to }), 200);
+    };
+    await at("open", []);
+    await at("in progress", ["in_progress"]);
+    await at("reopened", ["in_progress", "fixed", "reopened"]);
+    await at("fixed", ["in_progress", "fixed"]);
+    await at("verified", ["in_progress", "fixed", "verified"]);
+    await at("closed", ["in_progress", "fixed", "verified", "closed"]);
+    const page = ok<Page>(await client.get(`/projects/${p.id}/bugs?status=not_fixed&severity=critical`), 200);
+    expect(page.items.map((b) => b.title)).toEqual(["reopened", "in progress", "open"]);
+    expect(page.total).toBe(ok<S["Dashboard"]>(await client.get(`/projects/${p.id}/dashboard`), 200).openBugsBySeverity.critical);
+  });
+
+  it("not_fixed is a filter, not a status a bug can move to", async () => {
+    const { client, p, create } = await failedCase();
+    const bug = ok<S["Bug"]>(await create(bugInput()), 201);
+    ok(await client.post(`/projects/${p.id}/bugs/${bug.id}/transition`, { to: "not_fixed" }), 400);
+  });
+
   it.each(["status=done", "severity=huge", "pageSize=101"])("%s is 400", async (q) => {
     const { client, p } = await failedCase();
     expectError(await client.get(`/projects/${p.id}/bugs?${q}`), 400, "validation_failed");

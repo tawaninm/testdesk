@@ -1391,7 +1391,8 @@ export interface operations {
     listBugs: {
         parameters: {
             query?: {
-                status?: components["schemas"]["BugStatus"];
+                /** @description A bug status, or `not_fixed` for open, in_progress and reopened together (what the dashboard counts). */
+                status?: "open" | "in_progress" | "fixed" | "verified" | "closed" | "reopened" | "not_fixed";
                 severity?: components["schemas"]["Severity"];
                 page?: components["parameters"]["page"];
                 pageSize?: components["parameters"]["pageSize"];
