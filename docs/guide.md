@@ -14,7 +14,7 @@ testdesk is a test case and bug tracker for small QA teams. Write test cases onc
 4. After a failed case press "Create bug". The report starts with the steps and your note.
 5. Open "Dashboard" to see the bugs that are not fixed yet and the pass rate of the latest runs.
 
-The sample accounts are shared by everybody, so somebody else may change what you see. Do not put real work in them. "Sign up" gives you projects of your own.
+The sample accounts are shared by everybody, so somebody else may change what you see. Do not put real work in them. "Sign up" gives you projects of your own, and so does logging in with Google or GitHub.
 
 "Tour" in the top bar explains the page you are on, one spot at a time.
 
@@ -67,7 +67,18 @@ Under "Status", "not fixed yet" shows bugs that are open, in progress or reopene
 
 ## Members
 
-An owner adds people by email. They need a testdesk account first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
+An owner adds people by email. They need a testdesk account with a verified email first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
+
+## Your account
+
+You can log in with an email and a password, with Google, or with GitHub. All three lead to the same account when the email is the same and Google or GitHub has verified it.
+
+After "Sign up" your email is not verified yet. You can work in your own projects, but nobody can add you to theirs. There are two ways to verify it:
+
+- Log in with Google or GitHub using the same address. Your password stops working then, because somebody else could have signed up with your address.
+- Open the link in the mail from testdesk while you are logged in. It works once, for 30 minutes. "Send again" on the projects page sends a new one. Mail does not reach every address at the moment, so use Google or GitHub when none arrives.
+
+testdesk keeps your name, your email and your account number at Google or GitHub. It cannot read or change anything there.
 
 ## API
 

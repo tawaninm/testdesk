@@ -6,7 +6,7 @@
 - ทำอะไร: เว็บให้ทีม QA เขียน test case, รัน test run (regression, smoke, UAT), บันทึกผลทีละเคส และเปิด bug report จากเคสที่ fail
 - ระดับ: 2 | Stack: ตามโจทย์ (หน้าประกาศฝึกงานของ HOD: Vue, TypeScript, Node.js, SQL, Cypress, Postman)
 - เอกสาร: `docs/requirements.md`, `docs/pages.md`, `design/tokens.json`, `contract/openapi.yaml`, `db/migrations/`, `docs/test-plan.md`, `docs/glossary.md`
-- แผนและ ticket: `C:\Dev\TAWAN-OS\TAWAN-OS-AGENT\scratch\tasks\hod-vue-test-tracker\` (`plan.md`, `tickets.md`)
+- แผนและ ticket: `C:\Dev\TAWAN-OS\TAWAN-OS-AGENT\scratch\tasks\hod-vue-test-tracker\` (`plan.md`, `tickets.md`) งาน login Google/GitHub อยู่ที่ `scratch\tasks\testdesk-social-login\`
 
 ## คำสั่ง
 ```bash
@@ -19,7 +19,8 @@ python scripts/verify.py <target>   # docs, contract, slice <ชื่อไฟ�
 ```
 - เทสต์ integration อ่าน `TEST_DATABASE_URL` เท่านั้น ถ้าไม่ตั้ง จะรัน PGlite ในเครื่อง (pool 1 connection เคส concurrency จึงตรวจจริงบน CI)
 - setup ล้าง schema ก่อนรันทุกครั้ง และปฏิเสธ host ที่ไม่ใช่ localhost, 127.0.0.1, postgres ห้ามชี้ไป Neon
-- โค้ดเริ่มที่ `server/src/app.ts` (`createApp({ pool, origin })`)
+- โค้ดเริ่มที่ `server/src/app.ts` (`createApp({ pool, origin, oauth, mailer })`) ส่วนที่คุยกับ Google, GitHub และ Resend อยู่หลัง port ใน `server/src/ports.ts`
+- เทสต์ใช้ Google/GitHub ปลอม (`server/test/fake-idp.ts`) และอีเมลที่เก็บไว้อ่าน (`server/test/captured-mail.ts`) ห้ามเปิดทางให้ใช้ของปลอมผ่าน environment variable: `fakeIdp` ส่งเข้า `createApp` ได้จากโค้ดเทสต์กับ `scripts/local-server.ts` เท่านั้น
 
 ## Stack และเวอร์ชัน
 | ส่วน | ใช้ | เวอร์ชัน |

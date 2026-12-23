@@ -4,10 +4,16 @@ import { csrfOrigin } from "./middleware/csrfOrigin.ts";
 import { createErrorHandler, notFoundHandler } from "./middleware/errorHandler.ts";
 import { securityHeaders } from "./middleware/securityHeaders.ts";
 import { rejectUnstorableText } from "./middleware/validateBody.ts";
+import type { LoginProvider, Mailer } from "./ports.ts";
 import { createApiRouter } from "./routes/index.ts";
 import { SIGNUPS_PER_IP } from "./services/authService.ts";
 
 export type LogFn = (line: string) => void;
+
+export interface OAuthClient {
+  clientId: string;
+  clientSecret: string;
+}
 
 export interface AppConfig {
   pool: Pool;
@@ -17,6 +23,19 @@ export interface AppConfig {
   log?: LogFn;
   /** Sign-ups allowed from one IP in 15 minutes. Tests, which all come from one address, set it higher. */
   signupsPerIp?: number;
+  /** Google and GitHub, each only when it is set up. One that is missing has no link on the pages and answers 404. */
+  oauth?: Partial<Record<LoginProvider, OAuthClient>>;
+  /** Starts and callbacks allowed from one IP in 15 minutes. Tests set it higher. */
+  oauthPerIp?: number;
+  /** Sends the verification mails. Without one no mail goes out, and "Send again" says so. */
+  mailer?: Mailer;
+  /**
+   * Base address of the fake provider (server/test/fake-idp.ts), used instead of Google and GitHub:
+   * <base>/google/{authorize,token,userinfo} and <base>/github/{authorize,access_token,user,user/emails}.
+   * There anybody can log in as anybody, so createApp throws when this is set and the origin is not on
+   * localhost or 127.0.0.1, or when the process runs on Vercel (VERCEL is set).
+   */
+  fakeIdp?: string;
 }
 
 const MAX_JSON_BODY_BYTES = 100 * 1024;

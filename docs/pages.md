@@ -1,6 +1,6 @@
 # testdesk - page spec
 
-Six screens. Every screen works at 375, 768 and 1280 px. Tokens come from `design/tokens.json`; names in `code` below are token paths.
+Seven screens and the docs. Every screen works at 375, 768 and 1280 px. Tokens come from `design/tokens.json`; names in `code` below are token paths.
 
 ## Visual direction
 Direction "Line", approved by Tawan on 2026-12-23 from a playable prototype: a run is a route, a case is a stop.
@@ -23,7 +23,7 @@ Patterns not to use: cream or beige background, gradient hero blocks, glassmorph
 - Content max width 1200 px, side padding `space.8` desktop, `space.4` mobile.
 - Unsaved text (case, bug, new run, run note): leaving the page, switching project and "Log out" ask first ("Keep editing" / "Discard"), and closing the tab does too. After "Keep editing" the switcher names the project of the page again (`web/src/unsaved/`).
 - The first question "who is logged in" fails (no connection, database asleep): it is asked once more, then the page says "testdesk does not answer" with "Retry". That is not a log-out, and the address stays.
-- The session ends (401): with unsaved text the page stays, and the dialog "Your session ended" takes the password on the spot; "Not now" leaves the text to copy. A demo user is told the demo password there. Without unsaved text the app goes to `/login?next=<page>`, and logging in leads back there. `next` counts only when it is a page of this app.
+- The session ends (401): with unsaved text the page stays, and the dialog "Your session ended" takes the password on the spot; "Not now" leaves the text to copy. A demo user is told the demo password there. An account that came from Google or GitHub has no password: under the field stands "Or log in with" and the provider links, which open a new tab here, so the text stays. When the window gets focus again the dialog asks who is logged in; the same user closes it with the usual message, somebody else gets "You are logged in as {email} in the other tab" and it stays open. Without unsaved text the app goes to `/login?next=<page>`, and logging in leads back there. `next` counts only when it is a page of this app.
 - A log-out that failed says so and stays on the page.
 - Text with Thai letters in it has `lang="th"` (WCAG 3.1.2): `langOf` for a whole text or field, `MixedText` for a sentence of the app with somebody's words in it.
 - After a failed submit the cursor goes to the first field with an error. After an action removes the button that had focus, focus goes to the page title. A click outside a dialog with fields does not close it.
@@ -55,15 +55,39 @@ Route: `/login`. Under the headline one line says what the app is: "testdesk is 
 - Wrong email or password: one message "Email or password is wrong" in an `aria-live="polite"` region; do not say which one.
 - Under the log-in form: "Log in as Nok" and "Log in as Mint" open the sample projects (`shared/demo.ts`, `npm run seed`), with both addresses and the password as text below.
 - Beside the form (below it under 1100 px): "Test this page before you sign up.", six cases that test this login page itself, so a visitor can use the result keys before having an account. The first four stops stand level with the part of the form they test, on both tabs and with errors showing. Nothing is sent to the API. Pass rate follows the API rule (skipped not counted, blocked counted). The shortcuts work only while focus is inside this panel (WCAG 2.1.4).
+- Google and GitHub: right under the submit button of both tabs one row, "Or continue with" and the links "Google" and "GitHub" (accessible names "Continue with Google", "Continue with GitHub"). Real links to `/api/auth/oauth/<provider>/start?next=<page>`, small (`control-height-sm`), as text without logos, because the line is the only colour. One row, so the demo buttons move down as little as possible. Only the providers that `GET /api/auth/providers` names are there; without an answer, or with none, the row is left out and nothing says so.
+- A login at the provider that did not work comes back as `/login?oauth=<reason>`. The message stands in the form alert, `oauth` leaves the address (so a reload does not repeat it) and `next` stays:
+  - `cancelled`: "You cancelled the login."
+  - `expired`: "That login took too long or was opened twice. Please try again."
+  - `unverified`: "Your email is not verified there. Verify it with Google or GitHub first, or sign up with a password."
+  - `limited`: "Too many tries. Wait a few minutes."
+  - `failed` and any other value: "Google or GitHub did not answer. Please try again."
 States: idle, submitting (button disabled + spinner text "Logging in"), error, rate limited ("Too many tries, wait 1 minute"). The two demo accounts have no limit per email, only per address: nobody can lock them for everybody.
-API: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/auth/me` (on app load, redirect to `/projects` if logged in).
+API: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/auth/me` (on app load, redirect to `/projects` if logged in), `GET /api/auth/providers`, `GET /api/auth/oauth/{provider}/start`, `GET /api/auth/oauth/{provider}/callback`.
+
+## Screen: verify-email
+Route: `/verify-email#token=<token>`, from the link in the mail. Readable without a login, with the header of the docs page (wordmark, "Open the app"), one heading and one or two sentences.
+- On opening, the token leaves the address bar and is kept in memory only: it never reaches a server log, the browser history or `next`. It is sent once somebody is logged in, without a button: a mail scanner has no session, so it cannot use the link up.
+- The link confirms the account that is logged in, and only its own. This keeps out a stranger who signed up with your address: your click alone does not confirm their account.
+States:
+- checking: "Checking the link"
+- confirmed: "Your email is verified", "Owners can now add {email} to their projects.", link "Go to projects"
+- not logged in: "Log in to verify your email", "Log in with the account that asked for this mail.", link "Log in" (`/login?next=/verify-email`); after a login with a password the page goes on by itself
+- link does not work (400): "This link does not work any more", "It works once, for 30 minutes, and only for the account that asked for it.", button "Send a new link", which behaves as "Send again" below
+- no token, for example after a reload: "Open the link in the mail again"
+- error (no connection, 503): message and "Retry", with the token still in memory
+The heading gets focus when the state changes, and it stands in an `aria-live="polite"` region.
+API: `POST /api/auth/verify-email`, `POST /api/auth/verify-email/resend`, `GET /api/auth/me`.
 
 ## Screen: projects
 Route: `/projects`, and `/projects/{projectId}/members`.
 - List of my projects, each on its own line coming in from the page edge: name, my role, bugs not fixed yet, last run date. Button "New project" opens a `<dialog>` with name and description.
-- Members page: table of members (name, email, role); owner sees "Add member" (email field) and "Remove", which asks first and names the member. Removing yourself as the last owner is refused with a message in that dialog. Under the table the owner has "Delete project", with a confirm dialog that names it and says that it is for every member and for good.
+- Unverified email: while `emailVerified` is false, a notice stands above the list, as a stop on the line (`data-stop`), not a black plate, because nothing is broken: "{email} is not verified yet, so nobody can add you to their project. Your own projects work." Then "Log in with Google or GitHub using this address (your password stops working then), or open the link in our mail.", with the provider links (`next=/projects`) and the button "Send again". Without providers the first half of that sentence and the links are left out.
+  - "Send again": disabled while it works; then the message "Mail sent to {email}". 429: "You can send 3 mails an hour. Try again later." 502: "The mail could not be sent to this address." and, with providers, "Log in with Google or GitHub instead."
+  - The notice is on this page only, and is gone at the next load after the email was verified elsewhere.
+- Members page: table of members (name, email, role); owner sees "Add member" (email field) and "Remove", which asks first and names the member. Adding somebody whose email is not verified is refused under the field: "This person has not verified their email yet. Ask them to log in with Google or GitHub, or to open the link in our mail." Removing yourself as the last owner is refused with a message in that dialog. Under the table the owner has "Delete project", with a confirm dialog that names it and says that it is for every member and for good.
 States: empty ("No projects yet" + New project button), loading (skeleton rows), error (message + Retry), saving.
-API: `GET /api/projects`, `POST /api/projects`, `GET /api/projects/{projectId}`, `DELETE /api/projects/{projectId}`, `GET /api/projects/{projectId}/members`, `POST /api/projects/{projectId}/members`, `DELETE /api/projects/{projectId}/members/{userId}`.
+API: `GET /api/projects`, `POST /api/projects`, `GET /api/projects/{projectId}`, `DELETE /api/projects/{projectId}`, `GET /api/projects/{projectId}/members`, `POST /api/projects/{projectId}/members`, `DELETE /api/projects/{projectId}/members/{userId}`, `POST /api/auth/verify-email/resend`.
 
 ## Screen: cases
 Route: `/projects/{projectId}/cases`, `/projects/{projectId}/cases/new`, `/projects/{projectId}/cases/{caseId}`.

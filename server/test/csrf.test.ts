@@ -17,9 +17,9 @@ const writes = [
 
 const foreign = [
   "http://evil.test",
-  "https://testdesk.test", // same host, other scheme
-  "http://testdesk.test:8080", // same host, other port
-  "http://testdesk.test.evil.test", // prefix trick
+  "https://localhost:4173", // same host, other scheme
+  "http://localhost:8080", // same host, other port
+  "http://localhost.evil.test", // prefix trick
   "null", // sandboxed iframe, file://
 ];
 

@@ -1,21 +1,41 @@
 // Shared by the integration tests: one app, a cookie-carrying client, and small fixtures.
 // Each test signs up its own users (random emails), so tests never depend on each other's data.
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import express from "express";
 import pg from "pg";
 import request from "supertest";
 import { afterAll, inject } from "vitest";
 import { parse } from "yaml";
 import { createApp } from "../src/app.ts";
 import type { components } from "../../shared/api.ts";
+import { captureMail } from "./captured-mail.ts";
+import { createFakeIdp, FAKE_CLIENTS } from "./fake-idp.ts";
 
 export type S = components["schemas"];
-export const ORIGIN = "http://testdesk.test";
+export const ORIGIN = "http://localhost:4173";
 export const PASSWORD = "correct horse battery";
 
 export const pool = new pg.Pool({ connectionString: inject("databaseUrl"), max: inject("poolMax") });
-export const app = createApp({ pool, origin: ORIGIN, signupsPerIp: Infinity });
-afterAll(() => pool.end());
+export const mail = captureMail();
+export const idp = createFakeIdp(ORIGIN);
+const idpServer = express().use(idp.router).listen(0, "127.0.0.1");
+await once(idpServer, "listening");
+/** What an app needs for logins with the fake Google and GitHub, and for mails that tests can read. */
+export const SOCIAL = {
+  oauth: FAKE_CLIENTS,
+  oauthPerIp: Infinity,
+  mailer: mail,
+  fakeIdp: `http://127.0.0.1:${(idpServer.address() as AddressInfo).port}`,
+};
+export const app = createApp({ pool, origin: ORIGIN, signupsPerIp: Infinity, ...SOCIAL });
+afterAll(async () => {
+  idpServer.close();
+  idpServer.closeAllConnections(); // a slow answer is still open
+  await pool.end();
+});
 
 type Res = request.Response;
 
@@ -88,10 +108,15 @@ export function sidFrom(res: Res): string {
   return sid.slice(4).split(";")[0]!;
 }
 
-export async function signup(displayName = "Tester") {
+/** A new account that is logged in. Its email counts as verified, so it can be added to projects, unless the test is about that. */
+export async function signup(displayName = "Tester", { verified = true } = {}) {
   const email = uniqueEmail();
   const res = await anon.post("/auth/signup", { email, password: PASSWORD, displayName });
   const user = ok<S["User"]>(res, 201);
+  if (verified) {
+    await pool.query("update users set email_verified_at = now() where id = $1", [user.id]);
+    user.emailVerified = true;
+  }
   return { client: new Client(sidFrom(res)), user, email, setCookie: [res.headers["set-cookie"] ?? []].flat() as string[] };
 }
 

@@ -36,7 +36,12 @@ ROOT = Path(__file__).resolve().parents[1]
 REDOCLY = ["npx", "--yes", "@redocly/cli@2.95.1"]
 NEWMAN = ["npx", "--yes", "newman@6.2.3"]
 COLLECTION = "postman/testdesk.postman_collection.json"
-SCREENS = ["login", "projects", "cases", "run", "bugs", "dashboard"]
+SCREENS = ["login", "verify-email", "projects", "cases", "run", "bugs", "dashboard"]
+TABLES = {
+    "001_init.sql": ["users", "sessions", "projects", "members", "test_cases", "runs", "run_cases", "bugs"],
+    "002_social_login.sql": ["oauth_accounts", "oauth_states", "oauth_attempts", "email_tokens"],
+}
+ACS = [*range(1, 11), *range(13, 25)]  # AC11 and AC12 are kept for API tokens and MCP
 API_CALL = re.compile(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`\s]*)`")
 
 
@@ -110,18 +115,19 @@ def contract() -> None:
     missing = sorted(pages_calls() - have)
     if missing:
         fail("calls in docs/pages.md missing from OpenAPI: " + ", ".join(f"{m} {p}" for m, p in missing))
-    sql = read("db/migrations/001_init.sql")
-    for table in ("users", "sessions", "projects", "members", "test_cases", "runs", "run_cases", "bugs"):
-        if not re.search(rf"create table {table}\b", sql, re.I):
-            fail(f"001_init.sql has no table {table}")
+    for name, tables in TABLES.items():
+        sql = read(f"db/migrations/{name}")
+        for table in tables:
+            if not re.search(rf"create table {table}\b", sql, re.I):
+                fail(f"{name} has no table {table}")
     plan = read("docs/test-plan.md")
-    for i in range(1, 11):
+    for i in ACS:
         if not re.search(rf"\bAC{i}\b", plan):
             fail(f"docs/test-plan.md does not cover AC{i}")
     for a in ("A01", "A02", "A03", "A04", "A05", "A07", "A08", "A09"):
         if a not in plan:
             fail(f"docs/test-plan.md has no OWASP {a} case")
-    print(f"contract: {len(have)} operations, every page call covered, 8 tables, AC1-AC10 and OWASP cases present")
+    print(f"contract: {len(have)} operations, every page call covered, {sum(map(len, TABLES.values()))} tables, {len(ACS)} acceptance criteria and OWASP cases present")
 
 
 NPM = ["npm.cmd" if sys.platform == "win32" else "npm"]

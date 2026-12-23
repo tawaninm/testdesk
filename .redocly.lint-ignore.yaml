@@ -1,4 +1,9 @@
-# Health has no 4xx: it takes no input and needs no session.
+# Health and the list of providers have no 4xx: they take no input and need no session.
 contract/openapi.yaml:
   operation-4xx-response:
     - '#/paths/~1health/get/responses'
+    - '#/paths/~1auth~1providers/get/responses'
+  # The browser opens these two itself: a good outcome is a redirect.
+  operation-2xx-response:
+    - '#/paths/~1auth~1oauth~1{provider}~1start/get/responses'
+    - '#/paths/~1auth~1oauth~1{provider}~1callback/get/responses'

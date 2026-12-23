@@ -34,10 +34,11 @@ export async function seedDemo(pool: Pool): Promise<void> {
 async function resetUsers(pool: Pool): Promise<People> {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const { rows } = await pool.query<{ id: string }>(
-    `insert into users (email, display_name, password_hash)
-     select email, name, $3 from unnest($1::text[], $2::text[]) with ordinality as demo (email, name, n) order by n
+    `insert into users (email, display_name, password_hash, email_verified_at)
+     select email, name, $3, now() from unnest($1::text[], $2::text[]) with ordinality as demo (email, name, n) order by n
      on conflict (lower(email)) do update
-       set email = excluded.email, display_name = excluded.display_name, password_hash = excluded.password_hash
+       set email = excluded.email, display_name = excluded.display_name, password_hash = excluded.password_hash,
+           email_verified_at = excluded.email_verified_at
      returning id`,
     [DEMO_USERS.map((u) => u.email), DEMO_USERS.map((u) => u.displayName), passwordHash],
   );

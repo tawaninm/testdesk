@@ -5,6 +5,7 @@ export interface UserRow {
   id: string;
   email: string;
   displayName: string;
+  emailVerified: boolean;
 }
 
 export interface UserWithPasswordRow extends UserRow {
@@ -37,7 +38,7 @@ export async function createUserWithSession(
     const userResult = await client.query<UserRow>(
       `INSERT INTO users (email, password_hash, display_name)
        VALUES ($1, $2, $3)
-       RETURNING id, email, display_name AS "displayName"`,
+       RETURNING id, email, display_name AS "displayName", email_verified_at IS NOT NULL AS "emailVerified"`,
       [input.email, input.passwordHash, input.displayName],
     );
     const user = userResult.rows[0];
@@ -56,7 +57,7 @@ export async function createUserWithSession(
 
 export async function findUserByEmail(pool: Pool, email: string): Promise<UserWithPasswordRow | null> {
   const result = await pool.query<UserWithPasswordRow>(
-    `SELECT id, email, display_name AS "displayName", password_hash AS "passwordHash"
+    `SELECT id, email, display_name AS "displayName", email_verified_at IS NOT NULL AS "emailVerified", password_hash AS "passwordHash"
      FROM users
      WHERE lower(email) = lower($1)`,
     [email],
@@ -74,7 +75,7 @@ export async function createSession(pool: Pool, sessionHash: Buffer, userId: str
 
 export async function findLiveSessionUser(pool: Pool, sessionHash: Buffer): Promise<UserRow | null> {
   const result = await pool.query<UserRow>(
-    `SELECT u.id, u.email, u.display_name AS "displayName"
+    `SELECT u.id, u.email, u.display_name AS "displayName", u.email_verified_at IS NOT NULL AS "emailVerified"
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.id = $1 AND s.expires_at > now()`,

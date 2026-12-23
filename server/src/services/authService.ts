@@ -183,7 +183,7 @@ export async function loginUser(
     await deleteExpiredAuthRows(pool);
 
     return {
-      user: { id: user.id, email: user.email, displayName: user.displayName },
+      user: { id: user.id, email: user.email, displayName: user.displayName, emailVerified: user.emailVerified },
       sid,
     };
   } catch (err) {

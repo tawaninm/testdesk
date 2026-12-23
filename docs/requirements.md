@@ -11,8 +11,8 @@ A small QA team keeps test cases and bug reports in spreadsheets. Results of a r
 - A person who is not a member of a project cannot see that it exists.
 
 ## Features (must)
-1. Sign up, log in, log out (email + password).
-2. Projects: list my projects, create one (creator becomes owner), add a member by email.
+1. Sign up, log in, log out: email and password, Google, or GitHub. An email address counts only after it was verified (rules below).
+2. Projects: list my projects, create one (creator becomes owner), add a member by email; the address must be verified.
 3. Test cases: title, preconditions, steps (ordered list), expected result, priority (low/medium/high/critical), tags. Create, edit, soft delete, search by title or tag.
 4. Test runs: name, type (regression/smoke/UAT), pick cases. The run stores a copy of each case at start. Record a result per case: pass, fail, blocked, skipped, with a note. Close the run; a closed run is read only.
 5. Bug reports: created from a failed result (prefilled with the case steps and expected result) or on their own. Fields: title, steps to reproduce, expected, actual, severity (minor/major/critical/blocker), status, linked result.
@@ -20,11 +20,31 @@ A small QA team keeps test cases and bug reports in spreadsheets. Results of a r
 7. Dashboard per project: pass rate of the latest 5 runs, open bugs by severity.
 8. CSV export of test cases and of one run's results.
 
+## Rules for accounts and email addresses
+Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for all of them: anybody can type anybody's address into "Sign up".
+
+| Rule | Why |
+|---|---|
+| R1 An account at Google or GitHub is recognised by its number there (provider, subject), never by its email. | An email can change, or be given to another person. |
+| R2 A Google or GitHub login is linked to an account that exists already only when the provider says the email is verified. | Otherwise somebody enters your address at GitHub and gets into your account here. |
+| R3 When that account never verified its email, linking also removes its password, ends its sessions and deletes its open mail links, all at once or not at all. | A stranger may have signed up with your address and wait for you to come. After the link they are out. The price: whoever signed up themselves logs in with Google or GitHub from then on. |
+| R4 The database holds only the sha256 of login states and mail links. They end (10 and 30 minutes) and work once. | A copy of the database logs nobody in. |
+| R5 The address the provider sends people back to comes from the configuration, and the page after the login is always one of this app. | No link of ours leads to a foreign website. |
+| R6 An account without a password answers a password login like a wrong password, just as slowly. | The answer does not tell who has an account. |
+| R7 A mail link confirms only the account that is logged in. | Your click on a mail you did not ask for does not confirm a stranger's account in your name. |
+| R8 Until the email is verified the account works, but nobody can add it to a project. | An owner who adds "nok@company.com" gives the project to the real Nok. |
+
+- Accounts from before 2026-12-23 and the two demo accounts count as verified.
+- Mails go out through Resend without a domain of our own, so they reach only the owner of that Resend account. Everybody else verifies by logging in with Google or GitHub.
+- Limits: 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again".
+- Kept from a provider: which one, the subject, and for a new account name and email. No access token. No code, state, token or secret goes into a log.
+- A provider that is not set up has no link and answers 404. Removing its settings is the way back.
+
 ## Not in scope
-File attachments, email, password reset, Jira/GitHub sync, realtime updates, AI.
+File attachments, email other than the verification mail, password reset, setting a password on a Google or GitHub account, unlinking a provider, other providers, account settings, Jira/GitHub sync, realtime updates, AI.
 
 ## Acceptance criteria
-AC1-AC10 in plan.md section 8; each maps to a test in `docs/test-plan.md`.
+AC1-AC10 in plan.md section 8, and AC13-AC24 for the account rules (L1-L12 in the plan `testdesk-social-login`; AC11 and AC12 belong to API tokens and MCP). Each maps to a test in `docs/test-plan.md`.
 
 ## Non-functional
 - Responsive at 375, 768, 1280 px, no horizontal scroll.

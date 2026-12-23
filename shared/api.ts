@@ -30,7 +30,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an account and start a session */
+        /**
+         * Create an account and start a session
+         * @description The account starts with `emailVerified: false` and one mail with a link goes to its address. The answer is 201
+         *     also when that mail could not be sent; `POST /auth/verify-email/resend` tries again.
+         */
         post: operations["signup"];
         delete?: never;
         options?: never;
@@ -89,6 +93,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The providers that are set up here; the pages show a link for each */
+        get: operations["listLoginProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oauth/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A provider that is unknown or not set up here answers 404 */
+                provider: components["parameters"]["provider"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Send the browser to Google or GitHub
+         * @description Opened by the browser itself (a link, not `fetch`), so every outcome except 404 is a redirect.
+         *     Authorization Code with PKCE (S256). State and code verifier are 32 random bytes each. The database keeps only
+         *     their sha256, for 10 minutes; the code verifier itself is in the cookie, so only this browser can finish the login.
+         *     The callback address sent to the provider is made from the configured app origin, never from request headers.
+         *     Start and callback together: 40 per IP in 15 minutes; over that the redirect goes to `/login?oauth=limited`.
+         */
+        get: operations["startOAuth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oauth/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A provider that is unknown or not set up here answers 404 */
+                provider: components["parameters"]["provider"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Where Google or GitHub sends the browser back to
+         * @description Every outcome except 404 is a redirect that starts with the configured app origin, and clears the login cookie.
+         *
+         *     Whose account it is:
+         *     1. Provider and subject are known: that account, whatever email the provider names today.
+         *     2. Otherwise the provider must call the email verified (Google `email_verified`; GitHub the `primary` address with
+         *        `verified`). If not: no account, no link, `unverified`.
+         *     3. An account has this email (ignoring case) and it was verified before: the identity is linked to it, nothing else changes.
+         *     4. An account has this email and it was never verified: somebody else may have made it. In one transaction its
+         *        password is removed, its sessions and mail links are deleted, its name becomes the provider's, its email counts as
+         *        verified, and the identity is linked.
+         *     5. No account: one is made, verified, without a password. Two callbacks at once make one account.
+         *
+         *     On failure the browser goes to `/login?oauth=<reason>`, with `&next=` when the state was good, and gets no session:
+         *     - `cancelled`: the user said no at the provider
+         *     - `expired`: state missing, wrong, older than 10 minutes, used before, of the other provider, or from another browser
+         *     - `unverified`: rule 2
+         *     - `limited`: over the limit per IP
+         *     - `failed`: anything else, such as a provider that refuses, breaks or does not answer within 5 seconds, or a database that is away
+         */
+        get: operations["finishOAuth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the email of the logged-in account with the token from the mail
+         * @description The mail links to `/verify-email#token=<token>`; that page sends this request, so opening the link alone (a mail
+         *     scanner does) changes nothing. The token works once, for 30 minutes, and only in a session of its own account: a
+         *     stranger who signed up with somebody's address cannot get it confirmed by that person's click.
+         *     An account that is verified already gets 200 whatever the token, so sending twice is harmless.
+         */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/verify-email/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the verification mail again, at most 3 times in an hour
+         * @description Earlier links keep working until they end. An account that is verified already gets 204 and no mail.
+         */
+        post: operations["resendVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -139,7 +270,10 @@ export interface paths {
         /** Members of a project */
         get: operations["listMembers"];
         put?: never;
-        /** Add a registered user by email (owner only) */
+        /**
+         * Add a registered user by email (owner only)
+         * @description 409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
+         */
         post: operations["addMember"];
         delete?: never;
         options?: never;
@@ -462,12 +596,16 @@ export interface components {
             email: string;
             password: string;
         };
+        /** @enum {string} */
+        LoginProvider: "google" | "github";
         User: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             displayName: string;
+            /** @description While false, nobody can add this account to a project */
+            emailVerified: boolean;
         };
         ProjectInput: {
             name: string;
@@ -717,6 +855,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description A provider that is unknown or not set up here answers 404 */
+        provider: components["schemas"]["LoginProvider"];
         projectId: string;
         caseId: string;
         runId: string;
@@ -726,6 +866,9 @@ export interface components {
     };
     requestBodies: never;
     headers: {
+        Location: string;
+        /** @description __Host-oauth=<code verifier, 43 characters>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600 */
+        OAuthCookie: string;
         /** @description sid=<random 32 bytes, base64url>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800 */
         SessionCookie: string;
     };
@@ -808,7 +951,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["Invalid"];
-            /** @description Email or password is wrong (one message for both cases) */
+            /** @description Email or password is wrong. One message for both, and for an account that has no password (Google or GitHub only) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -858,6 +1001,152 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    listLoginProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zero to two providers, Google first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["LoginProvider"][];
+                    };
+                };
+            };
+        };
+    };
+    startOAuth: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Page of the app to open after the login: a path with query and hash. Anything that is not one, that points to
+                 *     `/api`, or that is longer than 2,000 characters counts as `/`; it is never an error.
+                 */
+                next?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A provider that is unknown or not set up here answers 404 */
+                provider: components["parameters"]["provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the provider, or to `/login?oauth=<reason>` (see the callback) */
+            302: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "Set-Cookie": components["headers"]["OAuthCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    finishOAuth: {
+        parameters: {
+            query?: {
+                state?: string;
+                code?: string;
+                /** @description `access_denied` when the user pressed Cancel */
+                error?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A provider that is unknown or not set up here answers 404 */
+                provider: components["parameters"]["provider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the page asked for at the start, logged in; or to `/login?oauth=<reason>` */
+            302: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verified */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description `invalid_token`: wrong, used, over 30 minutes old, or of another account (one answer for all four) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    resendVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mail service took the mail */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            429: components["responses"]["RateLimited"];
+            /** @description `mail_not_sent`: the mail service refused, broke, did not answer within 5 seconds, or is not set up */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listProjects: {
