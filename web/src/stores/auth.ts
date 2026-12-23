@@ -24,9 +24,10 @@ export const useAuthStore = defineStore("auth", () => {
           return api.me(); // once more: the database may have been asleep
         });
         initialized.value = true;
+        unreachable.value = false;
       } catch (err) {
-        if (isLoggedOut(err)) initialized.value = true;
-        else unreachable.value = true;
+        initialized.value = isLoggedOut(err);
+        unreachable.value = !isLoggedOut(err);
       } finally {
         initPromise = null;
       }
@@ -48,6 +49,10 @@ export const useAuthStore = defineStore("auth", () => {
     user.value = created;
     initialized.value = true;
     return created;
+  }
+
+  async function verifyEmail(token: string): Promise<void> {
+    user.value = await api.verifyEmail(token);
   }
 
   async function logout(): Promise<void> {
@@ -74,6 +79,7 @@ export const useAuthStore = defineStore("auth", () => {
     init,
     login,
     signup,
+    verifyEmail,
     logout,
     clearSession,
   };

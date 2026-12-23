@@ -9,12 +9,15 @@ import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
+import UnverifiedNotice from "../login/UnverifiedNotice.vue";
 import { projectLine } from "../line/project-line.ts";
+import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 import { useTourStore } from "../stores/tour.ts";
 import { IconAdd, IconCancel } from "../icons.ts";
 
+const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
 const tour = useTourStore();
@@ -128,6 +131,7 @@ async function handleCreate(event: Event): Promise<void> {
     </template>
   </PageHeader>
   <div class="page-body">
+    <UnverifiedNotice v-if="auth.user && !auth.user.emailVerified" :email="auth.user.email" />
     <AsyncState
       :loading="projectsStore.listLoading && !projectsStore.listLoaded"
       :error="projectsStore.listError"

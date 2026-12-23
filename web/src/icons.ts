@@ -21,6 +21,7 @@ export {
   Lock as IconClose,
   LogIn as IconLogIn,
   LogOut as IconLogOut,
+  Mail as IconMail,
   Pencil as IconEdit,
   Play as IconStart,
   Plus as IconAdd,

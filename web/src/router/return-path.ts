@@ -9,7 +9,9 @@ export function loginFor(wanted: RouteLocationNormalized): RouteLocationRaw {
 export function afterLogin(router: Router, next: LocationQueryValue | LocationQueryValue[] | undefined): RouteLocationRaw {
   if (typeof next === "string" && /^\/(?![/\\])/.test(next)) {
     const page = router.resolve(next);
-    if (page.name !== "login" && page.name !== "not-found" && page.matched.length > 0) return page.fullPath;
+    if (page.name !== "login" && page.name !== "not-found" && page.matched.length > 0) {
+      return page.name === "verify-email" ? page.path : page.fullPath; // the hash of a mail link is its token
+    }
   }
   return { name: "projects" };
 }

@@ -107,6 +107,8 @@ async function handleAddMember(event: Event): Promise<void> {
         emailError.value = "No account with this email. Ask them to sign up first.";
       } else if (err.status === 409 && err.code === "already_member") {
         emailError.value = "Already a member";
+      } else if (err.status === 409 && err.code === "email_not_verified") {
+        emailError.value = "This person has not verified their email yet. Ask them to log in with Google or GitHub, or to open the link in our mail.";
       } else if (err.status === 400 && err.fields.email) {
         emailError.value = err.fields.email;
       } else {
