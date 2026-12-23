@@ -7,10 +7,12 @@ import request from "supertest";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
-import { ORIGIN, PASSWORD, pool, signup } from "./helpers.ts";
+import { tokenIn } from "./captured-mail.ts";
+import { FAKE_CLIENTS, person } from "./fake-idp.ts";
+import { comeBack, idp, mail, ORIGIN, PASSWORD, pool, signup, SOCIAL, startLogin, uniqueEmail } from "./helpers.ts";
 
 const lines: string[] = [];
-const app = createApp({ pool, origin: ORIGIN, log: (line: string) => lines.push(line) });
+const app = createApp({ pool, origin: ORIGIN, ...SOCIAL, log: (line: string) => lines.push(line) });
 beforeEach(() => { lines.length = 0; });
 
 const login = (body: object, headers: Record<string, string> = {}) => {
@@ -93,5 +95,55 @@ describe("no secrets in logs", () => {
     expect(all).not.toContain(client.sid!);
     expect(all).not.toContain(bearer.slice("Bearer ".length));
     expect(all.toLowerCase()).not.toContain(email.toLowerCase());
+  });
+});
+
+describe("login with Google and GitHub, and the mails", () => {
+  const events = (event: string) => entries().filter((e) => e.event === event);
+
+  it.each(["google", "github"] as const)("%s breaks: one line says so, without the code, the state, the verifier, the secret or the email", async (provider) => {
+    const email = uniqueEmail();
+    const secrets = [email, FAKE_CLIENTS[provider].clientSecret];
+    for (const fault of ["refused", "down"] as const) {
+      lines.length = 0;
+      const { url, verifier } = await startLogin(provider, { on: app });
+      const address = idp.approve(url, person(email, { fault }));
+      const { searchParams } = new URL(address);
+      secrets.push(verifier, searchParams.get("code")!, searchParams.get("state")!);
+      await comeBack(address, verifier, { on: app, ip: "192.0.2.20" });
+      expect(events("oauth_failed")).toEqual([expect.objectContaining({ provider, ip: "192.0.2.20", at: expect.any(String), message: expect.any(String) })]);
+      for (const secret of secrets) expect(lines.join("\n")).not.toContain(secret);
+    }
+  });
+
+  it("a callback with a made-up state writes nothing secret either, and what works writes no failure", async () => {
+    const { url, verifier } = await startLogin("google", { on: app });
+    await comeBack(`${ORIGIN}/api/auth/oauth/google/callback?state=guessed-state&code=guessed-code`, verifier, { on: app });
+    expect(lines.join("\n")).not.toMatch(/guessed-/);
+    lines.length = 0;
+    const res = await comeBack(idp.approve(url, person(uniqueEmail())), verifier, { on: app });
+    expect(res.headers.location).toBe(`${ORIGIN}/`);
+    expect(lines).toEqual([]);
+  });
+
+  it("a mail that could not be sent writes one line, with the address masked and without the link", async () => {
+    const email = uniqueEmail();
+    const signUp = () => request(app).post("/api/auth/signup").set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").send({ email, password: PASSWORD, displayName: "Nok" });
+    mail.broken = true;
+    try {
+      expect((await signUp()).status).toBe(201);
+    } finally {
+      mail.broken = false;
+    }
+    expect(events("mail_failed")).toEqual([expect.objectContaining({ email: "u***@example.test", at: expect.any(String), message: expect.any(String) })]);
+    expect(lines.join("\n")).not.toContain(email);
+    expect(lines.join("\n")).not.toContain("verify-email");
+  });
+
+  it("a mail that was sent leaves no token in the log", async () => {
+    const email = uniqueEmail();
+    await request(app).post("/api/auth/signup").set("Origin", ORIGIN).set("X-Forwarded-For", "192.0.2.30").send({ email, password: PASSWORD, displayName: "Nok" });
+    const token = tokenIn(mail.to(email)[0]);
+    expect(lines.join("\n")).not.toContain(token);
   });
 });

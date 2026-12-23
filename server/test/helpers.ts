@@ -4,15 +4,16 @@ import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import express from "express";
+import express, { type Express } from "express";
 import pg from "pg";
 import request from "supertest";
 import { afterAll, inject } from "vitest";
 import { parse } from "yaml";
 import { createApp } from "../src/app.ts";
 import type { components } from "../../shared/api.ts";
+import type { LoginProvider } from "../src/ports.ts";
 import { captureMail } from "./captured-mail.ts";
-import { createFakeIdp, FAKE_CLIENTS } from "./fake-idp.ts";
+import { createFakeIdp, FAKE_CLIENTS, type Person } from "./fake-idp.ts";
 
 export type S = components["schemas"];
 export const ORIGIN = "http://localhost:4173";
@@ -118,6 +119,59 @@ export async function signup(displayName = "Tester", { verified = true } = {}) {
     user.emailVerified = true;
   }
   return { client: new Client(sidFrom(res)), user, email, setCookie: [res.headers["set-cookie"] ?? []].flat() as string[] };
+}
+
+const cookieLines = (res: Res) => [res.headers["set-cookie"] ?? []].flat() as string[];
+const OAUTH_COOKIE = "__Host-oauth";
+
+export interface StartedLogin {
+  /** Where the browser is sent: the address of the (fake) provider. */
+  url: string;
+  /** The code verifier, which only this browser has. */
+  verifier: string;
+  setCookie: string;
+}
+
+/** What to ask for: which page afterwards, which app, from which address. */
+interface Trip { next?: string | string[]; on?: Express; ip?: string }
+
+function browse(path: string, { on = app, ip }: Trip, cookie?: string) {
+  let req = request(on).get(path);
+  if (ip) req = req.set("X-Forwarded-For", ip);
+  return cookie === undefined ? req : req.set("Cookie", cookie);
+}
+
+/** Follows the link "Google" or "GitHub", up to the page of the provider. */
+export async function startLogin(provider: LoginProvider, trip: Trip = {}): Promise<StartedLogin> {
+  const query = [trip.next ?? []].flat().map((next) => `next=${encodeURIComponent(next)}`).join("&");
+  const res = await browse(`/api/auth/oauth/${provider}/start?${query}`, trip);
+  ok(res, 302);
+  const setCookie = cookieLines(res).find((c) => c.startsWith(`${OAUTH_COOKIE}=`)) ?? "";
+  return { url: res.headers.location!, verifier: setCookie.slice(OAUTH_COOKIE.length + 1).split(";")[0]!, setCookie };
+}
+
+/** Comes back from the provider, to the address it named, in the browser that has this verifier (undefined: another browser). */
+export async function comeBack(address: string, verifier: string | undefined, trip: Trip = {}): Promise<Res> {
+  const { pathname, search } = new URL(address);
+  const res = await browse(pathname + search, trip, verifier && `${OAUTH_COOKIE}=${verifier}`);
+  ok(res, 302);
+  return res;
+}
+
+/** The whole way: start, "Allow" at the provider, and back. */
+export async function loginWith(provider: LoginProvider, who: Person, trip: Trip = {}): Promise<Res> {
+  const { url, verifier } = await startLogin(provider, trip);
+  return comeBack(idp.approve(url, who), verifier, trip);
+}
+
+/** The browser stands on the login page with this reason, and is not logged in. Returns the page it wanted. */
+export function expectRefused(res: Res, reason: string): string | null {
+  ok(res, 302);
+  const to = new URL(res.headers.location!);
+  const got = `${to.origin}${to.pathname}?oauth=${to.searchParams.get("oauth")}`;
+  if (got !== `${ORIGIN}/login?oauth=${reason}`) throw new Error(`expected /login?oauth=${reason}, got ${res.headers.location}`);
+  if (cookieLines(res).some((c) => c.startsWith("sid="))) throw new Error("a login that was refused sets a session cookie");
+  return to.searchParams.get("next");
 }
 
 export async function newProject(c: Client, name = "Checkout") {

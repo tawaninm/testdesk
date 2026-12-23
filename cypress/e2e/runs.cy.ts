@@ -311,7 +311,7 @@ describe("slow answers and other testers", () => {
 
   it("shows the newer result and who set it when somebody was faster, and keeps your note", () => {
     const mali = uniqueEmail();
-    api("POST", "/auth/signup", { email: mali, password: PASSWORD, displayName: "Mali" });
+    signup("Mali", { email: mali });
     signup("Nok").then((nok) => {
       newProject().then((project) => {
         api("POST", `/projects/${project.id}/members`, { email: mali });

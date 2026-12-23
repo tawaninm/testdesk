@@ -61,9 +61,13 @@ export function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string
     .then((res) => res.body) as unknown as Cypress.Chainable<T>;
 }
 
-/** Signs up through the API; the browser is logged in as this user afterwards. */
-export function signup(displayName = "Tester"): Cypress.Chainable<S["User"]> {
-  return api<S["User"]>("POST", "/auth/signup", { email: uniqueEmail(), password: PASSWORD, displayName });
+/** Signs up through the API; the browser is logged in as this user afterwards. The email counts as verified
+ *  (scripts/local-server.ts), so the user can be added to projects, unless the test is about that. */
+export function signup(displayName = "Tester", { email = uniqueEmail(), verified = true } = {}): Cypress.Chainable<S["User"]> {
+  return api<S["User"]>("POST", "/auth/signup", { email, password: PASSWORD, displayName }).then((user) => {
+    if (!verified) return cy.wrap(user, { log: false });
+    return cy.request("POST", `/fake/verified?email=${encodeURIComponent(email)}`).then(() => ({ ...user, emailVerified: true }));
+  }) as unknown as Cypress.Chainable<S["User"]>;
 }
 
 export function login(email: string): Cypress.Chainable<S["User"]> {

@@ -157,7 +157,7 @@ describe("03 the cases of a run from the keyboard", () => {
 describe("04 a conflict", () => {
   it("the line on the result sign says that nothing was saved, on screen, and never 'passed'", () => {
     const mint = uniqueEmail();
-    api("POST", "/auth/signup", { email: mint, password: PASSWORD, displayName: "Mint" });
+    signup("Mint", { email: mint });
     withRun(["One", "Two", "Three"], (run, url, project, nok) => {
       api("POST", `/projects/${project.id}/members`, { email: mint });
       cy.viewport(1280, 720);
@@ -398,7 +398,7 @@ describe("12 deleting a project", () => {
 
   it("a member is not offered it", () => {
     const mint = uniqueEmail();
-    api("POST", "/auth/signup", { email: mint, password: PASSWORD, displayName: "Mint" });
+    signup("Mint", { email: mint });
     signup();
     newProject().then((project) => {
       api("POST", `/projects/${project.id}/members`, { email: mint });
@@ -432,7 +432,7 @@ describe("the minor findings", () => {
 
   it("14 focus stays where the work is: after Save, after Add member, on opening a run, and N opens the note", () => {
     const mint = uniqueEmail();
-    api("POST", "/auth/signup", { email: mint, password: PASSWORD, displayName: "Mint" });
+    signup("Mint", { email: mint });
     withRun(["One", "Two"], (_run, _url, project) => {
       cy.visit(`/projects/${project.id}/cases/new`);
       fillCase("Kept in place");

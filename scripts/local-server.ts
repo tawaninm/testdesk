@@ -25,6 +25,10 @@ const app = express();
 app.use((req, res, next) => (req.path.startsWith("/api/") ? api(req, res) : next()));
 // Google, GitHub and the mailbox, only here: the deployed app (api/index.ts) has none of these routes
 app.get("/fake/mail", (req, res) => res.json(mailer.to(String(req.query.to))));
+app.post("/fake/verified", async (req, res) => {
+  await pool.query("update users set email_verified_at = now() where email = $1", [String(req.query.email)]);
+  res.status(204).end();
+});
 app.use("/fake", createFakeIdp(origin).router);
 app.use((_req, res, next) => {
   for (const { key, value } of pageHeaders) res.setHeader(key, value);

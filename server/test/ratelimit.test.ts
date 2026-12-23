@@ -8,7 +8,10 @@ import { describe, expect, it } from "vitest";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../shared/demo.ts";
 import { seedDemo } from "../demo/seed.ts";
 import { createApp } from "../src/app.ts";
-import { anon, expectError, ok, ORIGIN, PASSWORD, pool, signup, uniqueEmail } from "./helpers.ts";
+import { person } from "./fake-idp.ts";
+import {
+  anon, comeBack, expectError, expectRefused, idp, loginWith, ok, ORIGIN, PASSWORD, pool, signup, SOCIAL, startLogin, uniqueEmail,
+} from "./helpers.ts";
 
 const WINDOW_SECONDS = 15 * 60;
 const login = (email: string, password: string, ip: string) =>
@@ -147,5 +150,41 @@ describe("sign-up rate limit per IP", () => {
     const { email } = await signup();
     for (let i = 0; i < 20; i++) ok(await signupFrom("203.0.113.12", email), 409);
     expectError(await signupFrom("203.0.113.12", email), 429, "rate_limited");
+  });
+});
+
+// Every start writes a row and every callback asks the provider, so both count. The browser opens these addresses itself:
+// the answer is the login page with a message, not a 429 as JSON.
+describe("Google and GitHub logins per IP: 40 starts and callbacks in 15 minutes", () => {
+  const on = createApp({ pool, origin: ORIGIN, ...SOCIAL, oauthPerIp: undefined });
+  const rawStart = async (ip: string) => {
+    const res = await request(on).get("/api/auth/oauth/google/start").set("X-Forwarded-For", ip);
+    ok(res, 302);
+    return res;
+  };
+  const atProvider = (res: { headers: Record<string, string | undefined> }) => res.headers.location!.startsWith(SOCIAL.fakeIdp);
+
+  it("20 whole logins, then neither a start nor a callback, and another IP is not held up", async () => {
+    const ip = "203.0.113.20";
+    const waiting = await startLogin("google", { on, ip: "203.0.113.21" });
+    for (let i = 0; i < 20; i++) {
+      const res = await loginWith("google", person("often@example.test"), { on, ip, next: "/projects" });
+      expect(res.headers.location).toBe(`${ORIGIN}/projects`);
+    }
+    expectRefused(await rawStart(ip), "limited");
+    const address = idp.approve(waiting.url, person("often@example.test"));
+    expectRefused(await comeBack(address, waiting.verifier, { on, ip }), "limited");
+    expect(atProvider(await rawStart("203.0.113.22"))).toBe(true);
+  });
+
+  it("50 starts at once: 40 go to the provider", async () => {
+    const results = await Promise.all(Array.from({ length: 50 }, () => rawStart("203.0.113.23")));
+    expect(results.filter(atProvider)).toHaveLength(40);
+    for (const res of results.filter((r) => !atProvider(r))) expectRefused(res, "limited");
+  });
+
+  it("those from more than 15 minutes ago do not count", async () => {
+    await pool.query("insert into oauth_attempts (ip, at) select '203.0.113.24', now() - interval '16 minutes' from generate_series(1, 40)");
+    expect(atProvider(await rawStart("203.0.113.24"))).toBe(true);
   });
 });

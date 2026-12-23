@@ -5,7 +5,7 @@ import pg from "pg";
 import request from "supertest";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
-import { anon, app, caseInput, expectError, newCase, newProject, newRun, ok, ORIGIN, signup } from "./helpers.ts";
+import { anon, app, caseInput, comeBack, expectError, expectRefused, newCase, newProject, newRun, ok, ORIGIN, signup, SOCIAL } from "./helpers.ts";
 
 /** A port nothing listens on, so connecting to it is refused like a database that is down. */
 async function deadPort(): Promise<number> {
@@ -22,7 +22,7 @@ const deadPool = new pg.Pool({
   connectionTimeoutMillis: 3000,
   max: 1,
 });
-const down = createApp({ pool: deadPool, origin: ORIGIN });
+const down = createApp({ pool: deadPool, origin: ORIGIN, ...SOCIAL });
 afterAll(() => deadPool.end());
 
 describe("health", () => {
@@ -41,6 +41,13 @@ describe("health", () => {
       .send({ email: "someone@example.test", password: "correct horse battery" });
     const err = expectError(res, 503);
     expect(JSON.stringify(err)).not.toMatch(/127\.0\.0\.1|postgres|\d{4,5}/);
+  });
+});
+
+describe("Google and GitHub with the database down", () => {
+  it("lead back to the login page with a message, not to a page of JSON", async () => {
+    expectRefused(await request(down).get("/api/auth/oauth/google/start"), "failed");
+    expectRefused(await comeBack(`${ORIGIN}/api/auth/oauth/google/callback?state=${"s".repeat(43)}&code=c`, "v".repeat(43), { on: down }), "failed");
   });
 });
 
