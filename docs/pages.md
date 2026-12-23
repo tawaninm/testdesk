@@ -67,10 +67,12 @@ API: `GET /api/projects/{projectId}/runs`, `POST /api/projects/{projectId}/runs`
 
 ## Screen: bugs
 Route: `/projects/{projectId}/bugs`, `/projects/{projectId}/bugs/new`, `/projects/{projectId}/bugs/{bugId}`.
-- Table: id, title, severity, status, linked case, updated. Filters: status, severity.
-- Form: title, steps to reproduce, expected, actual, severity. When opened from a failed result, the linked run case is shown read-only at the top.
-- Detail: fields + status control that shows only the allowed next statuses as buttons (for example "Start work", "Mark fixed", "Verify", "Close", "Reopen").
-- Delete (soft, confirm dialog).
+- Table: id, title with the linked case under it, severity, status, updated; newest first, 50 per page. Filters "Status" and "Severity" (selects, "Any" first), kept in the URL. Status in words ("in progress"); after "Any" the Status filter has "not fixed yet" (`status=not_fixed`: open, in progress and reopened), which the dashboard links to.
+- Form: Title, Steps to reproduce, Expected, Actual, Severity (default major). From a failed result (`?runCase=<id>&run=<id>`) the linked case is shown at the top as a link back to the run, and the report is written already: title = case title, steps = "Before: <preconditions>" and the numbered actions, expected = the case's expected result, actual = the note. Text longer than a field allows is cut there.
+- One Idempotency-Key per form, also when trying again. If the API answers 200 (it had the report, the answer was lost), text changed since then is saved with a PATCH, so nothing typed is lost and there is one bug.
+- 409 `not_failed`: "This result is no longer failed", the text stays.
+- Detail: the same fields with "Save", and "Next step" with a button per allowed move, taken from the API's `allowedTransitions`: Start work (in_progress), Mark fixed, Verify (verified), Close, Reopen. A move does not touch unsaved text. 409 on a move: "Already fixed" with the status as it is now. Focus goes to the next button, or to the status when there is none.
+- Leaving with unsaved text asks first. "Delete" (soft, confirm dialog that names the bug).
 States: empty, loading, error, saving, invalid transition (message from API), duplicate submit (second click returns the same bug, no second row).
 API: `GET /api/projects/{projectId}/bugs`, `POST /api/projects/{projectId}/bugs`, `GET /api/projects/{projectId}/bugs/{bugId}`, `PATCH /api/projects/{projectId}/bugs/{bugId}`, `POST /api/projects/{projectId}/bugs/{bugId}/transition`, `DELETE /api/projects/{projectId}/bugs/{bugId}`.
 
