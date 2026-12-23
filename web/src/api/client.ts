@@ -40,6 +40,9 @@ export type ListBugsResponse =
   operations["listBugs"]["responses"]["200"]["content"]["application/json"];
 export type TransitionBugInput =
   operations["transitionBug"]["requestBody"]["content"]["application/json"];
+export type Dashboard = components["schemas"]["Dashboard"];
+export type DashboardActivity = Dashboard["activity"][number];
+export type DashboardActivityKind = DashboardActivity["kind"];
 
 export interface ListBugsParams {
   status?: BugStatusFilter;
@@ -374,6 +377,12 @@ export const api = {
     return apiRequest<void>(
       "DELETE",
       `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}`,
+    );
+  },
+  getDashboard(projectId: string): Promise<Dashboard> {
+    return apiRequest<Dashboard>(
+      "GET",
+      `/projects/${encodeURIComponent(projectId)}/dashboard`,
     );
   },
 };

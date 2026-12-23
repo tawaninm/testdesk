@@ -8,11 +8,11 @@ import BugDetailView from "../views/BugDetailView.vue";
 import BugsView from "../views/BugsView.vue";
 import CaseEditorView from "../views/CaseEditorView.vue";
 import CasesView from "../views/CasesView.vue";
+import DashboardView from "../views/DashboardView.vue";
 import MembersView from "../views/MembersView.vue";
 import NewBugView from "../views/NewBugView.vue";
 import NewRunView from "../views/NewRunView.vue";
 import NotFoundView from "../views/NotFoundView.vue";
-import PlaceholderView from "../views/PlaceholderView.vue";
 import ProjectsView from "../views/ProjectsView.vue";
 import RunDetailView from "../views/RunDetailView.vue";
 import RunsView from "../views/RunsView.vue";
@@ -57,7 +57,7 @@ export const router = createRouter({
             {
               path: "",
               name: "project-dashboard",
-              component: PlaceholderView,
+              component: DashboardView,
               meta: { title: "Dashboard", heading: "Dashboard" },
             },
             {
