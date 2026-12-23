@@ -16,7 +16,7 @@ Direction "Line", approved by Tawan on 2026-12-23 from a playable prototype: a r
 Patterns not to use: cream or beige background, gradient hero blocks, glassmorphism, italic words inside headings, "01 / 02 / 03" section labels, pill-shaped primary buttons, emoji in headings or buttons, cards, coloured status pills, decorative illustrations, centred marketing layout on app screens.
 
 ## Layout shell (all screens after login)
-- Top bar: product name, project switcher (select), "Docs", user name, "Tour", "Log out".
+- Top bar: product name, project switcher (select), user name, "Docs", "Tour", "Log out".
 - Nav under the top bar (Dashboard, Test cases, Runs, Bugs, Members): five stops on the project's line. All five fit from 320 px up; the nav never scrolls sideways.
 - From the current stop the line turns down into the page and passes every stop in it (`data-stop`: table rows, steps, notices), then ends with a black bar after the last one. Where too little width is left to the right of the stop, and on every phone, it first runs to the left edge (`AppShell`).
 - Every screen starts with `PageHeader` (title, actions on the right), then a `.page-body`. Content starts at `--hang`, to the right of the line.
