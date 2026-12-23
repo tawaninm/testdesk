@@ -53,13 +53,16 @@ API: `GET /api/projects/{projectId}/cases`, `POST /api/projects/{projectId}/case
 
 ## Screen: run
 Route: `/projects/{projectId}/runs`, `/projects/{projectId}/runs/new`, `/projects/{projectId}/runs/{runId}`.
-- Runs list: name, type, status (open/closed), progress bar with counts (pass/fail/blocked/skipped/untested as text too), created by, date.
-- New run: name, type (radio: regression, smoke, UAT), selected cases (prefilled from the cases screen, can add more by search).
-- Run detail: left list of run cases with result label; right panel shows the selected case's copy (preconditions, steps, expected) and result buttons Pass / Fail / Blocked / Skip plus a note. Keyboard: arrow keys move between cases, P/F/B/S set the result, U undoes (shortcuts listed on screen, can be turned off, and every action also has a button). A result moves on to the next untested case; Fail stays for the note. "Fails here" on a step starts the note with that step. On mobile the panel opens below the list.
-- After "Fail": button "Create bug" opens the bug form prefilled.
-- "Close run" (confirm dialog). Closed run: result buttons hidden, banner "This run is closed".
+- Runs list, newest first, 50 per page: name (link), type, status (open/closed), the counts in words ("3 passed, 1 failed, 2 untested"; a zero is left out), pass rate, started by, date. Button "New run".
+- New run: name, type (radio: regression, smoke, uat), "Cases in the new run" (a list, prefilled from `?cases=<ids>`, each with "Remove"), and "Add cases", a title search whose hits have an "Add" button. Cases that are gone are left out and counted in a message. Without a case: "Choose at least one case". Leaving while the run is being created does not pull the user back.
+- Run detail: the cases are stops down the line (`RunStops` as rows, `ol[aria-label="Cases in this run"]`), beside them the copy of the current case (title as `h2`, preconditions, steps, expected), the note and the result sign. On a phone the sign stays within reach at the bottom of the screen. The current case is kept in the URL (`?case=<runCaseId>`).
+- A result is saved at once, together with the note, and moves on to the next untested case. Fail stays, for the note: "Save note", "Next untested", and "Create bug" (`bugs/new?runCase=<runCaseId>&run=<runId>`). "Step 2 fails here" on a step starts the note with "Step 2: ". A result that is on its way is not sent twice, and its answer lands on its own case wherever the user is by then.
+- An unsaved note stays with its case; leaving the page with one asks first ("Keep editing" / "Discard").
+- Keyboard: arrows move, P/F/B/S set the result, U takes the last result back (by saving the old one). Never while typing in a field or with a dialog open. The checkbox "Keyboard shortcuts" turns them off for this browser (WCAG 2.1.4); every action also has a button ("Undo").
+- When every case has a result: the pass rate as heading ("50% passed", "1 of 2 cases that ran passed"), with focus on it. The stops still open their case, so a result can be corrected.
+- "Close run" (confirm dialog, says how many are untested). Closed run: no result buttons, no keys, banner "This run is closed".
 - "Export CSV" for the run's results.
-States: empty run list, loading, error, saving a result (row shows "Saving"), conflict (another person changed this result: show the newer value and who set it), closed.
+States: empty run list, loading, error, saving a result (row shows "Saving"), conflict 409 `version_conflict` (another person was faster: show the newer result, note and who set it, keep the typed note; pressing again saves over it), conflict 409 `run_closed` (the page becomes a closed run), save failed (the old result comes back, with "try again"), closed, not found.
 API: `GET /api/projects/{projectId}/runs`, `POST /api/projects/{projectId}/runs`, `GET /api/projects/{projectId}/runs/{runId}`, `PATCH /api/projects/{projectId}/runs/{runId}/cases/{runCaseId}`, `POST /api/projects/{projectId}/runs/{runId}/close`, `GET /api/projects/{projectId}/runs/{runId}/export`.
 
 ## Screen: bugs
