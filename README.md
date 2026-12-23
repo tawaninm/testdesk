@@ -2,6 +2,10 @@
 
 A web app for a small QA team: write test cases, run them, and report what broke.
 
+**Live: https://testdesk-five.vercel.app** (one click logs you in as a demo user) · [Case study](CASE_STUDY.md) · [![ci](https://github.com/tawaninm/testdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/tawaninm/testdesk/actions/workflows/ci.yml)
+
+![A regression run in testdesk: the cases are stops on a blue line, and the open case has its steps and the keys for Pass, Fail, Blocked and Skip](docs/images/run.webp)
+
 - **Test cases** with preconditions, steps, expected result, priority and tags. Search, filter, export to CSV.
 - **Runs** (regression, smoke, UAT) take a copy of the chosen cases, so later edits do not change history. Results are set with the keys P, F, B and S or with buttons. When two people test the same case, the second one sees the first one's result instead of overwriting it.
 - **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed steps are offered, and every move can be taken back.
@@ -61,7 +65,7 @@ python scripts/verify.py e2e         # builds the app and runs every Cypress spe
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 352 unit and API tests, 173 browser tests and 78 Postman checks on 23 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.
