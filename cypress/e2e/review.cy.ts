@@ -328,6 +328,7 @@ describe("dialogs and late answers", () => {
         cy.contains("main tr", "Mint").should("be.visible");
         api("DELETE", `/projects/${project.id}/members/${mint.id}`);
         button("Remove Mint").click();
+        cy.get("dialog[open]").within(() => button("Remove").click());
         cy.contains("main tr", "Mint").should("not.exist");
       });
     });

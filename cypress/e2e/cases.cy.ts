@@ -50,9 +50,9 @@ describe("case list", () => {
       row("จ่ายเงินด้วยบัตร").should("contain.text", "critical").and("contain.text", "payment");
       cy.get("main tbody tr").should("have.length", 3);
 
-      field("Search").type("pay");
+      field("Search title or ID").type("pay");
       cy.get("main tbody tr").should("have.length", 1);
-      field("Search").clear();
+      field("Search title or ID").clear();
       field("Tag").type("payment");
       cy.get("main tbody tr").should("have.length", 2);
       cy.location("search").should("contain", "tag=payment");
@@ -63,11 +63,11 @@ describe("case list", () => {
       field("Tag").should("have.value", "payment");
       cy.get("main tbody tr").should("have.length", 2);
 
-      field("Search").type("nothing like this");
+      field("Search title or ID").type("nothing like this");
       cy.contains(/no case matches/i).should("be.visible");
       button("Clear filters").click();
       cy.get("main tbody tr").should("have.length", 3);
-      field("Search").should("have.value", "");
+      field("Search title or ID").should("have.value", "");
     });
   });
 
@@ -84,7 +84,7 @@ describe("case list", () => {
       cy.location("search").should("contain", "page=2");
       button("Next").should("be.disabled");
       // A filter typed on page 2 must not ask for page 2 of a one-page result
-      field("Search").type("number 7.");
+      field("Search title or ID").type("number 7.");
       row("Case number 7.").should("be.visible");
     });
   });

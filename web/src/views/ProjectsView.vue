@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { ApiError, type ProjectSummary } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
@@ -12,14 +12,16 @@ import PageHeader from "../components/PageHeader.vue";
 import { projectLine } from "../line/project-line.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useTourStore } from "../stores/tour.ts";
 
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
+const tour = useTourStore();
 
 const columns: DataTableColumn<ProjectSummary>[] = [
   { key: "name", label: "Name" },
   { key: "role", label: "My role", narrow: true, value: (p) => p.myRole },
-  { key: "openBugs", label: "Open bugs", align: "right", narrow: true, value: (p) => String(p.openBugs) },
+  { key: "openBugs", label: "Bugs not fixed yet", align: "right", narrow: true, value: (p) => String(p.openBugs) },
   { key: "lastRun", label: "Last run", align: "right", narrow: true },
 ];
 
@@ -29,8 +31,14 @@ function formatDate(iso: string): string {
   return dateFormatter.format(new Date(iso));
 }
 
-onMounted(() => {
-  void projectsStore.fetchProjects();
+let left = false;
+onMounted(async () => {
+  await projectsStore.fetchProjects();
+  await nextTick();
+  if (!left && projectsStore.listLoaded && !projectsStore.listError) tour.offer("projects");
+});
+onBeforeUnmount(() => {
+  left = true;
 });
 
 const dialogOpen = ref(false);
@@ -91,7 +99,7 @@ async function handleCreate(event: Event): Promise<void> {
       ...(trimmedDesc ? { description: trimmedDesc } : {}),
     });
     dialogOpen.value = false;
-    toast.announce(`Created project "${trimmedName}"`);
+    toast.announce(`Created project “${trimmedName}”`);
   } catch (err) {
     if (err instanceof ApiError) {
       if (err.status === 401) return;
@@ -124,7 +132,7 @@ async function handleCreate(event: Event): Promise<void> {
       :error="projectsStore.listError"
       :empty="projectsStore.projects.length === 0"
       empty-title="No projects yet"
-      empty-description="Create a project to write test cases, run test cycles and log bugs."
+      empty-description="Create a project to write test cases, run them and log bugs."
       @retry="projectsStore.fetchProjects()"
     >
       <DataTable
@@ -168,7 +176,7 @@ async function handleCreate(event: Event): Promise<void> {
           </template>
         </FormField>
 
-        <FormField id="new-project-description" label="Description" :error="descriptionError">
+        <FormField id="new-project-description" label="Description" optional :error="descriptionError">
           <template #default="{ inputId, describedBy, invalid }">
             <textarea
               :id="inputId"

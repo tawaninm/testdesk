@@ -48,7 +48,8 @@ function normalizeCaseFilter(projectId: string, query: ExportCasesQuery): ListCa
   const qPattern =
     query.q !== undefined && query.q.length > 0 ? `%${escapeLikePattern(query.q)}%` : undefined;
   const tag = query.tag !== undefined && query.tag.length > 0 ? query.tag : undefined;
-  return { projectId, qPattern, tag };
+  const caseNo = /^\s*tc-(\d{1,9})\s*$/i.exec(query.q ?? "")?.[1];
+  return { projectId, qPattern, tag, caseNo: caseNo === undefined ? undefined : Number(caseNo) };
 }
 
 /** Escapes LIKE/ILIKE wildcards (`%`, `_`, `\`) so user search terms match literally. */

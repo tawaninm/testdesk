@@ -12,6 +12,7 @@ import {
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
+import { refocus } from "../components/refocus.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
@@ -456,6 +457,7 @@ function saveChanges(pid: string, cid: string, now: Required<TestCasePatch>): Pr
 async function handleSave(event: Event): Promise<void> {
   if (saveInFlight || !projectId.value) return;
   const form = event.currentTarget;
+  const { submitter } = event as SubmitEvent;
 
   const { valid, trimmedTitle, trimmedExpectedResult, cleanedSteps, parsedTags } = validateForm();
   if (!valid) {
@@ -518,6 +520,7 @@ async function handleSave(event: Event): Promise<void> {
   } finally {
     saveInFlight = false;
     saving.value = false;
+    void refocus(submitter);
   }
 }
 
@@ -620,6 +623,7 @@ onBeforeUnmount(() => {
       <FormField
         id="case-preconditions"
         label="Preconditions"
+        optional
         :error="fieldErrors.preconditions"
       >
         <template #default="{ inputId, describedBy, invalid }">
@@ -708,6 +712,7 @@ onBeforeUnmount(() => {
                 <FormField
                   :id="`step-${s.uid}-expected`"
                   label="Expected"
+                  optional
                   :error="stepErrors[s.uid]?.expected"
                 >
                   <template #default="{ inputId, describedBy, invalid }">
@@ -783,6 +788,7 @@ onBeforeUnmount(() => {
         <FormField
           id="case-tags"
           label="Tags"
+          optional
           hint="Comma separated, up to 10 tags"
           :error="fieldErrors.tags"
         >
@@ -834,7 +840,7 @@ onBeforeUnmount(() => {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "<span :lang="langOf(loadedCase?.title)">{{ loadedCase?.title }}</span>" ({{ loadedCase?.key }})? This cannot be undone.
+          Delete “<span :lang="langOf(loadedCase?.title)">{{ loadedCase?.title }}</span>” ({{ loadedCase?.key }})? This cannot be undone.
           Runs that already have this case keep their copy.
         </p>
         <div class="dialog-actions">

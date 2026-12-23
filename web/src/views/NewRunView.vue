@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api, ApiError, type RunType, type TestCase } from "../api/client.ts";
+import { RUN_TYPE_LABEL } from "../run/results.ts";
 import { UUID_RE } from "../bugs/bugs.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
@@ -422,7 +423,7 @@ onBeforeUnmount(() => {
               :value="t"
               class="radio-input"
             />
-            <span>{{ t }}</span>
+            <span>{{ RUN_TYPE_LABEL[t] }}</span>
           </label>
         </div>
       </fieldset>
@@ -437,11 +438,11 @@ onBeforeUnmount(() => {
           <p v-if="casesError" class="alert plate">{{ casesError }}</p>
         </div>
 
-        <p v-if="missingMessage" class="notice-banner" role="status">
+        <p v-if="missingMessage" class="alert plate" role="status">
           {{ missingMessage }}
         </p>
 
-        <p v-if="prefillError" class="notice-banner" role="status">
+        <p v-if="prefillError" class="alert plate" role="status">
           {{ prefillError }}
         </p>
 
@@ -612,13 +613,6 @@ onBeforeUnmount(() => {
 .section-heading {
   font-size: var(--font-size-lg);
   line-height: var(--font-line-height-snug);
-}
-
-.notice-banner {
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--color-text);
-  background-color: var(--color-surface-muted);
-  font-weight: var(--font-weight-medium);
 }
 
 .search-error {

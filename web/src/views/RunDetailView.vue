@@ -23,12 +23,14 @@ import {
   nextUntested,
   passRate,
   RESULT_LABEL,
+  RUN_TYPE_LABEL,
   runKey,
   type SetResult,
 } from "../run/results.ts";
 import RunStops, { type RunStop } from "../run/RunStops.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
+import { useTourStore } from "../stores/tour.ts";
 import { useUnsavedStore } from "../stores/unsaved.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
@@ -88,6 +90,7 @@ const router = useRouter();
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const unsaved = useUnsavedStore();
+const tour = useTourStore();
 
 const projectId = computed(() => {
   if (projectsStore.currentProject?.id) return projectsStore.currentProject.id;
@@ -347,6 +350,12 @@ async function loadRun(preserveCurrentCaseId?: string | null): Promise<void> {
     applyRunDetail(detail, preserveCurrentCaseId);
     status.value = "ready";
     loadError.value = null;
+    if (silentReload) return;
+    await nextTick();
+    if (token !== loadToken || unmounted) return;
+    // The link that led here is gone, and with it the focus
+    if (window.history.state?.back && document.activeElement === document.body) runHeadingRef.value?.focus();
+    if (hasSign.value) tour.offer("run");
   } catch (err) {
     if (token !== loadToken || unmounted) return;
     if (err instanceof ApiError && err.status === 401) return;
@@ -391,7 +400,7 @@ function conflictMessage(conflict: ConflictNotice): string {
   const actor = conflict.updatedBy ?? "Another tester";
   const resultWord = RESULT_LABEL[conflict.result].toLowerCase();
   if (conflict.note) {
-    return `${actor} set this case to ${resultWord} with note: "${conflict.note}". Choose a result again to save over it.`;
+    return `${actor} set this case to ${resultWord} with note: “${conflict.note}”. Choose a result again to save over it.`;
   }
   return `${actor} set this case to ${resultWord}. Choose a result again to save over it.`;
 }
@@ -547,6 +556,7 @@ async function handleUndo(): Promise<void> {
   }
 }
 
+/** The case fails, and its note starts with the step where it did. */
 async function failAtStep(stepNumber: number): Promise<void> {
   const c = currentCase.value;
   if (!c || isClosed.value) return;
@@ -559,9 +569,11 @@ async function failAtStep(stepNumber: number): Promise<void> {
   } else {
     c.noteDraft = `${prefix}${c.noteDraft}`;
   }
+  await inFlightByCase.get(c.id);
+  if (c.result !== "fail") void setCaseResult(caseStates.value.indexOf(c), "fail");
   await nextTick();
   const textarea = noteTextareaRef.value;
-  if (textarea) {
+  if (textarea && currentCase.value === c) {
     textarea.focus();
     const end = textarea.value.length;
     textarea.setSelectionRange(end, end);
@@ -655,6 +667,10 @@ function onWindowKeydown(event: KeyboardEvent): void {
 
   if (currentIndex.value === null) return;
   event.preventDefault();
+  if (action === "note") {
+    noteTextareaRef.value?.focus();
+    return;
+  }
   void setCaseResult(currentIndex.value, action);
 }
 
@@ -681,7 +697,7 @@ onBeforeUnmount(() => {
   <template v-if="status === 'not_found'">
     <PageHeader title="Run not found" />
     <div class="page-body">
-      <p class="stop-line" data-stop>This run does not exist or has been deleted.</p>
+      <p class="stop-line" data-stop>This run does not exist.</p>
       <RouterLink :to="runsListPath" class="btn not-found-back">Back to runs</RouterLink>
     </div>
   </template>
@@ -704,7 +720,7 @@ onBeforeUnmount(() => {
         <div class="run-title-group">
           <h1 ref="runHeadingRef" tabindex="-1" class="run-name wrap-anywhere" :lang="langOf(runName)">{{ runName }}</h1>
           <p class="run-meta muted">
-            <span>{{ runType }}</span>
+            <span>{{ RUN_TYPE_LABEL[runType] }}</span>
             <span aria-hidden="true">·</span>
             <span :lang="langOf(runCreatedBy)">{{ runCreatedBy }}</span>
           </p>
@@ -857,7 +873,7 @@ onBeforeUnmount(() => {
             />
             <label for="run-shortcuts">Keyboard shortcuts</label>
           </div>
-          <p class="keys-hint muted">P F B S set result, arrows move, U undoes</p>
+          <p class="keys-hint muted">P F B S set the result, N opens the note, arrows move, U undoes</p>
         </div>
       </template>
 

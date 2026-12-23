@@ -1,5 +1,5 @@
 // The critical and major findings of docs/ux-audit.md. Each one was a failing test here before it was fixed.
-// (01, the delete dialog, is in cases.cy.ts.)
+// (01, the delete dialog, is in cases.cy.ts; the confirm of 17 is in projects.cy.ts.) The minor ones stand at the end.
 import {
   api, button, expectAnnounced, expectFieldError, field, login, newProject, resultButton, signup, uniqueEmail, withRun, PASSWORD, type S,
 } from "../support/e2e.ts";
@@ -416,6 +416,120 @@ describe("12 deleting a project", () => {
       field("Email").type(uniqueEmail());
       button("Add member").click();
       expectFieldError("Email", /sign up first/i);
+    });
+  });
+});
+
+describe("the minor findings", () => {
+  it("13 the search finds a case by its id", () => {
+    withRun(["One", "Two", "Three"], (_run, _url, project) => {
+      cy.visit(`/projects/${project.id}/cases`);
+      cy.get("main tbody tr").should("have.length", 3);
+      field("Search title or ID").type("tc-2");
+      cy.get("main tbody tr").should("have.length", 1).and("contain.text", "Two");
+    });
+  });
+
+  it("14 focus stays where the work is: after Save, after Add member, on opening a run, and N opens the note", () => {
+    const mint = uniqueEmail();
+    api("POST", "/auth/signup", { email: mint, password: PASSWORD, displayName: "Mint" });
+    withRun(["One", "Two"], (_run, _url, project) => {
+      cy.visit(`/projects/${project.id}/cases/new`);
+      fillCase("Kept in place");
+      button("Save").focus().click();
+      cy.location("pathname").should("match", /\/cases\/[0-9a-f-]{36}$/);
+      button("Save").should("have.focus");
+
+      cy.contains("nav a", "Members").click();
+      field("Email").type(mint);
+      button("Add member").focus().click();
+      cy.contains("main tr", mint).should("be.visible");
+      button("Add member").should("have.focus");
+
+      cy.contains("nav a", "Runs").click();
+      cy.contains("main a", "Sprint 12").focus().click();
+      cy.contains("h1", "Sprint 12").should("have.focus");
+      cy.get("body").type("f");
+      cy.contains("main a", "Create bug").should("be.visible");
+      cy.get("body").type("n");
+      field("Note").should("have.focus").and("have.value", "");
+    });
+  });
+
+  it("16, 19 one name for one thing: bugs not fixed yet, test run, UAT", () => {
+    signup();
+    cy.visit("/projects");
+    cy.contains("main", "Create a project to write test cases, run them and log bugs.").should("be.visible");
+    newProject().then((project) => {
+      cy.reload();
+      cy.contains("main thead", "Bugs not fixed yet").should("be.visible");
+      cy.visit(`/projects/${project.id}/runs/new`);
+      cy.contains("fieldset label", /^\s*UAT\s*$/).should("be.visible");
+      cy.visit(`/projects/${project.id}/runs/${crypto.randomUUID()}`);
+      cy.contains("main", "This run does not exist").should("be.visible").and("not.contain.text", "deleted");
+    });
+  });
+
+  it("20 the description of a project stands on its dashboard", () => {
+    signup();
+    api<S["Project"]>("POST", "/projects", { name: "Checkout", description: "Basket to receipt" }).then((project) => {
+      cy.visit(`/projects/${project.id}`);
+      cy.contains("main p", "Basket to receipt").should("be.visible");
+    });
+  });
+
+  it("23 fields that can stay empty say so, the others do not", () => {
+    const optional = (labels: string[], yes: boolean) => labels.forEach((text) => {
+      cy.contains("label", new RegExp(`^\\s*${text}${yes ? "\\s*\\(optional\\)" : ""}\\s*$`)).should("be.visible");
+    });
+    signup();
+    cy.visit("/projects");
+    cy.get("main").contains("button", "New project").click();
+    optional(["Description"], true);
+    newProject().then((project) => {
+      cy.visit(`/projects/${project.id}/cases/new`);
+      optional(["Preconditions", "Expected", "Tags"], true);
+      optional(["Title", "Action", "Expected result"], false);
+    });
+  });
+
+  it("24 a notice is a black plate", () => {
+    signup();
+    newProject().then((project) => {
+      cy.visit(`/projects/${project.id}/runs/new?cases=${crypto.randomUUID()}`);
+      cy.get('main [role="status"]').contains(/case/i).should("have.css", "background-color", "rgb(17, 17, 17)");
+    });
+  });
+
+  it("re-check: a message never lies over the result sign", () => {
+    withRun(["One"], (run, url, project) => {
+      api("PATCH", `/projects/${project.id}/runs/${run.id}/cases/${run.cases[0]!.id}`, { result: "fail", version: 0 });
+      cy.visit(`/projects/${project.id}/bugs/new?runCase=${run.cases[0]!.id}&run=${run.id}`);
+      field("Actual").type("It is blank");
+      button("Create bug").click();
+      cy.contains("main a", "One").click();
+      cy.location("pathname").should("eq", url);
+      for (const width of [375, 1280]) {
+        cy.viewport(width, 720);
+        cy.get(".live-toast").should("be.visible").then(([toast]) => {
+          const a = toast!.getBoundingClientRect();
+          cy.get('[role="group"][aria-label="Result"]').should(([sign]) => {
+            const b = sign!.getBoundingClientRect();
+            expect(a.bottom <= b.top || a.top >= b.bottom, "message beside the sign").to.equal(true);
+          });
+        });
+      }
+    });
+  });
+
+  it("re-check: the dialog of an ended session gives a demo user the password", () => {
+    api("POST", "/auth/login", { email: DEMO_USERS[0].email, password: DEMO_PASSWORD });
+    api<S["ProjectSummary"][]>("GET", "/projects").then((projects) => {
+      cy.visit(`/projects/${projects[0]!.id}/cases/new`);
+      fillCase("Never saved");
+      cy.clearCookies();
+      button("Save").click();
+      dialog().should("contain.text", "Your session ended").and("contain.text", DEMO_PASSWORD);
     });
   });
 });

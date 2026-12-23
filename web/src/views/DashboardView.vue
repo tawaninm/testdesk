@@ -8,6 +8,8 @@ import MixedText from "../components/MixedText.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { formatActivitySentence } from "../dashboard/activity.ts";
 import { countsInWords, wholePercent } from "../run/results.ts";
+import { useProjectsStore } from "../stores/projects.ts";
+import { useTourStore } from "../stores/tour.ts";
 
 const SEVERITIES: readonly Severity[] = ["blocker", "critical", "major", "minor"];
 
@@ -17,6 +19,8 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en", {
 });
 
 const route = useRoute();
+const projectsStore = useProjectsStore();
+const tour = useTourStore();
 
 const projectId = computed(() =>
   typeof route.params.projectId === "string" ? route.params.projectId : "",
@@ -73,6 +77,7 @@ async function fetchDashboard(): Promise<void> {
     }
 
     dashboard.value = data;
+    tour.offer("project");
     caseTotal.value = totalCases;
   } catch (err) {
     if (token !== fetchToken || left || projectId.value !== pid) return;
@@ -126,6 +131,11 @@ onBeforeUnmount(() => {
       @retry="fetchDashboard"
     >
       <div v-if="dashboard" class="dashboard">
+        <p
+          v-if="projectsStore.currentProject?.description"
+          class="project-description muted wrap-anywhere"
+          :lang="langOf(projectsStore.currentProject.description)"
+        >{{ projectsStore.currentProject.description }}</p>
         <section
           v-if="dashboard.recentRuns.length > 0 || hasBugs"
           class="dashboard-section"
@@ -221,6 +231,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+}
+
+.project-description {
+  max-width: 70ch;
+  margin-top: calc(-1 * var(--space-3)); /* belongs to the title above it */
+  white-space: pre-line;
 }
 
 .dashboard-section {

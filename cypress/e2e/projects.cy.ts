@@ -1,6 +1,6 @@
 // Projects list, project shell (top bar, nav, switcher) and members (docs/pages.md).
 import {
-  api, button, checkEveryWidth, expectAnnounced, expectFieldError, field, login, newProject, signup, type S,
+  api, button, checkEveryWidth, expectFieldError, field, login, newProject, signup, type S,
 } from "../support/e2e.ts";
 
 const row = (text: string) => cy.contains("main tr", text);
@@ -145,6 +145,12 @@ describe("members", () => {
       field("Email").should("have.value", "");
 
       button("Remove Mali Member").click();
+      cy.get("dialog[open]").should("contain.text", "Mali Member").within(() => {
+        button("Cancel").should("have.focus").click();
+      });
+      row(other.email).should("be.visible");
+      button("Remove Mali Member").should("have.focus").click();
+      cy.get("dialog[open]").within(() => button("Remove").click());
       cy.contains("main tr", other.email).should("not.exist");
       cy.contains("h1", "Members").should("have.focus"); // the button is gone; focus must not fall back to the page top
     });
@@ -162,7 +168,12 @@ describe("members", () => {
       expectFieldError("Email", /already a member/i);
 
       button("Remove Owen Owner").click();
-      expectAnnounced(/last owner/i);
+      cy.get("dialog[open]").should("contain.text", "Team").within(() => {
+        button("Remove").click();
+        cy.contains('[aria-live="polite"]', /last owner/i).should("be.visible");
+        button("Remove").should("have.focus"); // it was disabled for a moment; focus stays in the dialog
+        button("Cancel").click();
+      });
       row(owner.email).should("be.visible");
     });
   });

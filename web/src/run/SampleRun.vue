@@ -62,7 +62,7 @@ function startAgain(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   const action = runKey(event);
-  if (!action) return;
+  if (!action || action === "note") return; // the sample has no notes
   event.preventDefault();
   if (action === "undo") takeBack();
   else if (action === "next" || action === "previous") {

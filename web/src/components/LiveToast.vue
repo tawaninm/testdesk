@@ -44,6 +44,12 @@ function runAction(): void {
   pointer-events: none;
 }
 
+/* The bottom of a run belongs to the result sign, so there the message comes in at the top */
+:global(body:has(.dock.has-sign) .live-toast-region) {
+  top: var(--space-4);
+  bottom: auto;
+}
+
 /* The white edge keeps it apart from another black plate behind it */
 .live-toast {
   display: flex;

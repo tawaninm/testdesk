@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError, type Member } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
@@ -10,6 +10,7 @@ import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
+import { refocus } from "../components/refocus.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
@@ -28,11 +29,9 @@ const email = ref("");
 const emailError = ref<string | undefined>(undefined);
 const adding = ref(false);
 const pageHeader = ref<InstanceType<typeof PageHeader> | null>(null);
-const removingId = ref<string | null>(null);
 
 let loadToken = 0;
 let addInFlight = false;
-let removeInFlight = false;
 
 const projectId = computed(() => projectsStore.currentProject?.id ?? "");
 const isOwner = computed(() => projectsStore.currentProject?.myRole === "owner");
@@ -80,6 +79,7 @@ watch(projectId, () => {
 async function handleAddMember(event: Event): Promise<void> {
   if (addInFlight || !projectId.value) return;
   const form = event.currentTarget;
+  const { submitter } = event as SubmitEvent;
   emailError.value = undefined;
 
   const trimmed = email.value.trim();
@@ -118,19 +118,39 @@ async function handleAddMember(event: Event): Promise<void> {
     addInFlight = false;
     adding.value = false;
     void focusFirstInvalid(form);
+    void refocus(submitter);
   }
 }
 
-async function handleRemove(member: Member): Promise<void> {
-  if (removeInFlight || !projectId.value) return;
+const memberToRemove = ref<Member | null>(null); // stays while the dialog closes, so its words do not change
+const removeDialogOpen = ref(false);
+const removing = ref(false);
+const removeError = ref("");
+const removeCancelRef = ref<HTMLButtonElement | null>(null);
+const removingMyself = computed(() => memberToRemove.value?.userId === auth.user?.id);
 
-  removeInFlight = true;
-  removingId.value = member.userId;
+function openRemoveDialog(member: Member): void {
+  memberToRemove.value = member;
+  removeError.value = "";
+  removeDialogOpen.value = true;
+}
+
+function closeRemoveDialog(): void {
+  if (!removing.value) removeDialogOpen.value = false;
+}
+
+async function handleRemove(): Promise<void> {
+  const member = memberToRemove.value;
+  if (removing.value || !projectId.value || !member) return;
+
+  removing.value = true;
+  removeError.value = "";
   const currentId = projectId.value;
   try {
     await api.removeMember(currentId, member.userId).catch((err: unknown) => {
       if (!(err instanceof ApiError && err.status === 404)) throw err; // gone already
     });
+    removeDialogOpen.value = false;
     if (member.userId === auth.user?.id) {
       projectsStore.removeProjectLocally(currentId);
       toast.announce("Removed from project");
@@ -139,21 +159,15 @@ async function handleRemove(member: Member): Promise<void> {
     }
     members.value = members.value.filter((m) => m.userId !== member.userId);
     toast.announce(`Removed ${member.displayName}`);
+    await nextTick();
     pageHeader.value?.focus(); // the button that had focus is gone with its row
   } catch (err) {
-    if (err instanceof ApiError) {
-      if (err.status === 401) return;
-      if (err.status === 409 && err.code === "last_owner") {
-        toast.announce("Cannot remove the last owner of this project", "error");
-      } else {
-        toast.announce("Could not remove member. Please try again.", "error");
-      }
-    } else {
-      toast.announce("Could not remove member. Please try again.", "error");
-    }
+    if (err instanceof ApiError && err.status === 401) return;
+    removeError.value = err instanceof ApiError && err.code === "last_owner"
+      ? "Cannot remove the last owner of this project."
+      : "Could not remove member. Please try again.";
   } finally {
-    removeInFlight = false;
-    removingId.value = null;
+    removing.value = false;
   }
 }
 
@@ -188,7 +202,7 @@ async function handleDeleteProject(): Promise<void> {
       if (!(err instanceof ApiError && err.status === 404)) throw err; // somebody else deleted it first
     }
     deleteDialogOpen.value = false;
-    toast.announce(`Deleted project "${project.name}"`);
+    toast.announce(`Deleted project “${project.name}”`);
     if (!left) await router.push({ name: "projects" });
     projectsStore.removeProjectLocally(project.id);
   } catch (err) {
@@ -254,8 +268,7 @@ async function handleDeleteProject(): Promise<void> {
             v-if="isOwner"
             type="button"
             class="btn btn-sm"
-            :disabled="removingId === row.userId"
-            @click="handleRemove(row)"
+            @click="openRemoveDialog(row)"
           >
             Remove <span class="sr-only">{{ row.displayName }}</span>
           </button>
@@ -271,6 +284,35 @@ async function handleDeleteProject(): Promise<void> {
 
     <AppDialog
       v-if="isOwner"
+      :open="removeDialogOpen"
+      title="Remove member?"
+      @opened="removeCancelRef?.focus()"
+      @close="closeRemoveDialog"
+    >
+      <div class="dialog-content">
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="removeError" class="alert plate">{{ removeError }}</p>
+        </div>
+        <p v-if="removingMyself" class="wrap-anywhere">
+          Remove yourself from “<span :lang="langOf(projectsStore.currentProject?.name)">{{ projectsStore.currentProject?.name }}</span>”?
+          You cannot open it again until an owner adds you.
+        </p>
+        <p v-else class="wrap-anywhere">
+          Remove <b :lang="langOf(memberToRemove?.displayName)">{{ memberToRemove?.displayName }}</b> ({{ memberToRemove?.email }}) from
+          “<span :lang="langOf(projectsStore.currentProject?.name)">{{ projectsStore.currentProject?.name }}</span>”?
+          Their results and bugs stay in the project.
+        </p>
+        <div class="dialog-actions">
+          <button ref="removeCancelRef" type="button" class="btn" :disabled="removing" @click="closeRemoveDialog">Cancel</button>
+          <button type="button" class="btn btn-primary" :disabled="removing" @click="handleRemove">
+            {{ removing ? "Removing" : "Remove" }}
+          </button>
+        </div>
+      </div>
+    </AppDialog>
+
+    <AppDialog
+      v-if="isOwner"
       :open="deleteDialogOpen"
       title="Delete project?"
       @opened="deleteCancelRef?.focus()"
@@ -281,7 +323,7 @@ async function handleDeleteProject(): Promise<void> {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "<span :lang="langOf(projectsStore.currentProject?.name)">{{ projectsStore.currentProject?.name }}</span>"
+          Delete “<span :lang="langOf(projectsStore.currentProject?.name)">{{ projectsStore.currentProject?.name }}</span>”
           with all its test cases, runs and bugs, for every member? This cannot be undone.
         </p>
         <div class="dialog-actions">

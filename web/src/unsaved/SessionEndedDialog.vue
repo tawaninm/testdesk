@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The session ended while there was unsaved text: log in again here, and the page is still as it was.
 import { ref } from "vue";
+import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import FormField from "../components/FormField.vue";
@@ -44,6 +45,7 @@ async function logIn(): Promise<void> {
   <AppDialog :open="auth.sessionEnded" title="Your session ended" @opened="start" @close="auth.sessionEnded = false">
     <form novalidate class="dialog-content" @submit.prevent="logIn">
       <p class="wrap-anywhere">What you typed is still here. Log in again as {{ auth.user?.email }} to save it.</p>
+      <p v-if="DEMO_USERS.some((user) => user.email === auth.user?.email)">The password of the demo accounts is <b>{{ DEMO_PASSWORD }}</b>.</p>
       <FormField id="session-password" label="Password" :error="error">
         <template #default="{ inputId, describedBy, invalid }">
           <input

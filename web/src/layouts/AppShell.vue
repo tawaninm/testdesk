@@ -9,13 +9,17 @@ import { useRedraw } from "../line/use-redraw.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { useTourStore } from "../stores/tour.ts";
 import { useUnsavedStore } from "../stores/unsaved.ts";
+import type { TourName } from "../tour/steps.ts";
+import TourGuide from "../tour/TourGuide.vue";
 import SessionEndedDialog from "../unsaved/SessionEndedDialog.vue";
 import UnsavedDialog from "../unsaved/UnsavedDialog.vue";
 
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const toast = useToastStore();
+const tour = useTourStore();
 const unsaved = useUnsavedStore();
 const route = useRoute();
 const router = useRouter();
@@ -55,6 +59,13 @@ const showProjectNav = computed(
   () => Boolean(routeProjectId.value) && !["not_found", "error"].includes(projectsStore.currentProjectStatus),
 );
 const lineColour = computed(() => (routeProjectId.value ? projectLine(routeProjectId.value) : undefined));
+
+/** What the Tour button shows on this page. */
+const tourHere = computed<TourName | null>(() => {
+  if (route.name === "projects") return "projects";
+  if (!showProjectNav.value) return null;
+  return route.name === "project-run-detail" ? "run" : "project";
+});
 
 interface NavItem {
   name: string;
@@ -168,7 +179,10 @@ async function handleLogout(): Promise<void> {
         </select>
       </div>
       <span class="user-name muted" :lang="langOf(auth.user?.displayName)">{{ auth.user?.displayName }}</span>
-      <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
+      <div class="header-actions">
+        <button v-if="tourHere" type="button" class="btn btn-sm" @click="tour.start(tourHere)">Tour</button>
+        <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
+      </div>
     </header>
     <nav v-if="showProjectNav" class="project-nav" aria-label="Project navigation">
       <ul class="nav-list">
@@ -191,6 +205,7 @@ async function handleLogout(): Promise<void> {
     </main>
     <UnsavedDialog />
     <SessionEndedDialog />
+    <TourGuide />
   </div>
 </template>
 
@@ -258,6 +273,12 @@ async function handleLogout(): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.header-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
 }
 
 .nav-list {

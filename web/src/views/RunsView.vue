@@ -6,7 +6,7 @@ import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
-import { countsInWords, wholePercent } from "../run/results.ts";
+import { countsInWords, RUN_TYPE_LABEL, wholePercent } from "../run/results.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -40,7 +40,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.v
 
 const columns: DataTableColumn<RunSummary>[] = [
   { key: "name", label: "Name" },
-  { key: "type", label: "Type", narrow: true, bare: true, value: (r) => r.type },
+  { key: "type", label: "Type", narrow: true, bare: true, value: (r) => RUN_TYPE_LABEL[r.type] },
   { key: "status", label: "Status", narrow: true, bare: true, value: (r) => r.status },
   { key: "passRate", label: "Pass rate", align: "right", narrow: true, bare: true },
   { key: "createdBy", label: "Started by", narrow: true },

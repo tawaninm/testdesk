@@ -218,14 +218,20 @@ describe("running the cases", () => {
     });
   });
 
-  it("Fail stays for the note; 'Fails here' starts the note with the step; then a bug can be made", () => {
+  it("'Fails here' on a step fails the case and starts the note with the step; then a bug can be made", () => {
     withRun(["One", "Two"], (run, url, project) => {
       cy.visit(url);
       cy.get('button[aria-label="Step 2 fails here"]').click();
-      field("Note").should("have.focus").and("have.value", "Step 2: ").type("no receipt");
-      resultButton("Fail").click();
+      field("Note").should("have.focus").and("have.value", "Step 2: ");
       stopIs(1, /failed/i);
       current("One");
+      cy.wait(300); // the answer of the server must not touch what is being typed
+      field("Note").type("no receipt");
+      cy.get('button[aria-label="Step 1 fails here"]').click();
+      field("Note").should("have.value", "Step 1: no receipt");
+      cy.get('button[aria-label="Step 2 fails here"]').click();
+      button("Save note").click();
+      expectAnnounced(/note saved/i);
       cy.contains("main a", "Create bug").should("have.attr", "href", `/projects/${project.id}/bugs/new?runCase=${run.cases[0]!.id}&run=${run.id}`);
       saved(project, run).then((r) => { expect(r.cases[0]).to.include({ result: "fail", note: "Step 2: no receipt" }); });
       field("Note").type(" at all");

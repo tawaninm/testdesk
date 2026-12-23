@@ -9,11 +9,17 @@ export const uniqueEmail = () => `u-${crypto.randomUUID()}@example.test`;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const exactly = (s: string) => new RegExp(`^\\s*${escapeRe(s)}\\s*$`);
+const label = (s: string) => new RegExp(`^\\s*${escapeRe(s)}(\\s*\\(optional\\))?\\s*$`);
 
-/** The input, select or textarea of a visible <label> with exactly this text. */
-export function field(label: string): Cypress.Chainable<JQuery<HTMLElement>> {
+// The first visit opens the tour over the page. Only the spec about the tour wants it.
+if (!Cypress.spec.name.startsWith("tour")) {
+  Cypress.on("window:before:load", (win) => { win.localStorage.setItem("testdesk.tour", "off"); });
+}
+
+/** The input, select or textarea of a visible <label> with exactly this text, whether or not it is marked "(optional)". */
+export function field(text: string): Cypress.Chainable<JQuery<HTMLElement>> {
   return cy
-    .contains("label:visible", exactly(label))
+    .contains("label:visible", label(text))
     .should("have.attr", "for")
     .then((id) => cy.get(`[id="${String(id)}"]`));
 }
@@ -29,8 +35,8 @@ export function resultButton(action: string): Cypress.Chainable<JQuery<HTMLEleme
 }
 
 /** The error text under a field: the field is marked invalid and points at the message. */
-export function expectFieldError(label: string, message: string | RegExp): void {
-  field(label)
+export function expectFieldError(text: string, message: string | RegExp): void {
+  field(text)
     .should("have.attr", "aria-invalid", "true")
     .and("have.attr", "aria-describedby")
     .then((ids) => {

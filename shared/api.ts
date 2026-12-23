@@ -1041,7 +1041,7 @@ export interface operations {
     listCases: {
         parameters: {
             query?: {
-                /** @description Search in title */
+                /** @description Search in title; an id such as `TC-5` also finds that case */
                 q?: string;
                 tag?: string;
                 page?: components["parameters"]["page"];

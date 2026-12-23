@@ -21,6 +21,7 @@ import {
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
+import { refocus } from "../components/refocus.ts";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
@@ -229,6 +230,7 @@ watch(
 async function handleSave(event: Event): Promise<void> {
   if (saveInFlight || !projectId.value || !bugId.value) return;
   const form = event.currentTarget;
+  const { submitter } = event as SubmitEvent;
   const pid = projectId.value;
   const bid = bugId.value;
   const token = loadToken;
@@ -283,6 +285,7 @@ async function handleSave(event: Event): Promise<void> {
     if (token === loadToken && !left) {
       saveInFlight = false;
       saving.value = false;
+      void refocus(submitter);
     }
   }
 }
@@ -534,7 +537,7 @@ onBeforeUnmount(() => {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "<span :lang="langOf(loadedBug?.title)">{{ loadedBug?.title }}</span>" ({{ loadedBug?.key }})? This cannot be undone.
+          Delete “<span :lang="langOf(loadedBug?.title)">{{ loadedBug?.title }}</span>” ({{ loadedBug?.key }})? This cannot be undone.
         </p>
         <div class="dialog-actions">
           <button

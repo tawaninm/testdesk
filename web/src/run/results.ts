@@ -19,6 +19,8 @@ export const RESULT_LABEL: Record<Result, string> = {
   untested: "Untested",
 };
 
+export const RUN_TYPE_LABEL: Record<components["schemas"]["RunType"], string> = { regression: "regression", smoke: "smoke", uat: "UAT" };
+
 /** "3 passed, 1 failed": every count that is not zero. */
 export function countsInWords(counts: Record<Result, number>): string {
   return [...RESULTS.map((r) => r.value), "untested" as const]
@@ -50,12 +52,13 @@ export function passRate(results: readonly Result[]): { passed: number; ran: num
 }
 
 /** What a key press in a run means. Modifier combinations and typing in a field are left alone. */
-export function runKey(event: KeyboardEvent): SetResult | "next" | "previous" | "undo" | null {
+export function runKey(event: KeyboardEvent): SetResult | "next" | "previous" | "undo" | "note" | null {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   if (event.target instanceof Element && event.target.closest("input, select, textarea")) return null;
   if (event.key === "ArrowRight" || event.key === "ArrowDown") return "next";
   if (event.key === "ArrowLeft" || event.key === "ArrowUp") return "previous";
   // On a Thai layout the P key gives another letter: then the place of the key counts
   const key = (/^[a-z]$/i.test(event.key) ? event.key : event.code.replace(/^Key/, "")).toLowerCase();
-  return key === "u" ? "undo" : (RESULTS.find((r) => r.key === key)?.value ?? null);
+  if (key === "u" || key === "n") return key === "u" ? "undo" : "note";
+  return (RESULTS.find((r) => r.key === key)?.value ?? null);
 }

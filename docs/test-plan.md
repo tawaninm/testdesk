@@ -11,7 +11,7 @@
 |---|---|---|---|
 | AC1 | signup, login, logout, me; รหัสผิดและอีเมลที่ไม่มีได้ข้อความเดียวกันและ status 401 เท่ากัน | int, e2e | `server/test/auth.test.ts`, `cypress/e2e/auth.cy.ts` |
 | AC2 | สองบัญชี: B ได้ 404 ทุก operation ใต้ `/projects/{projectId}` ของ A (รายการ operation อ่านจาก `contract/openapi.yaml` ไม่เขียนมือ) | int | `server/test/authz.test.ts` |
-| AC3 | สร้าง แก้ ลบ (soft) test case; ค้นด้วย title และ tag; ชื่อซ้ำได้ `duplicateTitle: true` | int, e2e | `server/test/cases.test.ts`, `cypress/e2e/cases.cy.ts` |
+| AC3 | สร้าง แก้ ลบ (soft) test case; ค้นด้วย title, id (`TC-5`) และ tag; ชื่อซ้ำได้ `duplicateTitle: true` | int, e2e | `server/test/cases.test.ts`, `cypress/e2e/cases.cy.ts` |
 | AC4 | เริ่ม run จาก case ที่เลือก, แก้ case หลังเริ่ม run แล้ว run case ไม่เปลี่ยน, บันทึกผล, ปิด run, ปิดแล้วบันทึกผลได้ 409 | int, e2e | `server/test/runs.test.ts`, `cypress/e2e/runs.cy.ts` |
 | AC5 | สร้าง bug จาก run case ที่ fail; ส่ง Idempotency-Key เดิมซ้ำได้ 200 และ bug เดิม มีแถวเดียว; run case ที่ไม่ใช่ fail ได้ 409 | int | `server/test/bugs.test.ts` |
 | AC6 | status flow: ทุกคู่ (from, to) 36 คู่ อนุญาตเฉพาะ 8 ทางไปข้างหน้าใน OpenAPI และทางย้อนของแต่ละคู่ (รวม 16) | unit | `server/src/services/bugStatus.test.ts` |

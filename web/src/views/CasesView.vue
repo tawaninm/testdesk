@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
       aria-label="Filter test cases"
       @submit.prevent="commitFiltersNow"
     >
-      <FormField id="cases-search" label="Search">
+      <FormField id="cases-search" label="Search title or ID">
         <template #default="{ inputId }">
           <input
             :id="inputId"

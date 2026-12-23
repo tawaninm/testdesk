@@ -316,7 +316,7 @@ onBeforeUnmount(() => {
         </RouterLink>
       </p>
 
-      <p v-else-if="prefillNotice" class="notice-banner stop-line" data-stop role="status">
+      <p v-else-if="prefillNotice" class="alert plate stop-line" data-stop role="status">
         {{ prefillNotice }}
       </p>
 
@@ -357,13 +357,6 @@ onBeforeUnmount(() => {
 
 .linked-case-link {
   font-weight: var(--font-weight-bold);
-}
-
-.notice-banner {
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--color-text);
-  background-color: var(--color-surface-muted);
-  font-weight: var(--font-weight-medium);
 }
 
 .bug-form .alert-region:not(:has(p)) {

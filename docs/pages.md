@@ -16,19 +16,30 @@ Direction "Line", approved by Tawan on 2026-12-23 from a playable prototype: a r
 Patterns not to use: cream or beige background, gradient hero blocks, glassmorphism, italic words inside headings, "01 / 02 / 03" section labels, pill-shaped primary buttons, emoji in headings or buttons, cards, coloured status pills, decorative illustrations, centred marketing layout on app screens.
 
 ## Layout shell (all screens after login)
-- Top bar: product name, project switcher (select), user menu (log out).
+- Top bar: product name, project switcher (select), user name, "Tour", "Log out".
 - Nav under the top bar (Dashboard, Test cases, Runs, Bugs, Members): five stops on the project's line. All five fit from 320 px up; the nav never scrolls sideways.
 - From the current stop the line turns down into the page and passes every stop in it (`data-stop`: table rows, steps, notices), then ends with a black bar after the last one. Where too little width is left to the right of the stop, and on every phone, it first runs to the left edge (`AppShell`).
 - Every screen starts with `PageHeader` (title, actions on the right), then a `.page-body`. Content starts at `--hang`, to the right of the line.
 - Content max width 1200 px, side padding `space.8` desktop, `space.4` mobile.
 - Unsaved text (case, bug, new run, run note): leaving the page, switching project and "Log out" ask first ("Keep editing" / "Discard"), and closing the tab does too. After "Keep editing" the switcher names the project of the page again (`web/src/unsaved/`).
 - The first question "who is logged in" fails (no connection, database asleep): it is asked once more, then the page says "testdesk does not answer" with "Retry". That is not a log-out, and the address stays.
-- The session ends (401): with unsaved text the page stays, and the dialog "Your session ended" takes the password on the spot; "Not now" leaves the text to copy. Without unsaved text the app goes to `/login?next=<page>`, and logging in leads back there. `next` counts only when it is a page of this app.
+- The session ends (401): with unsaved text the page stays, and the dialog "Your session ended" takes the password on the spot; "Not now" leaves the text to copy. A demo user is told the demo password there. Without unsaved text the app goes to `/login?next=<page>`, and logging in leads back there. `next` counts only when it is a page of this app.
 - A log-out that failed says so and stays on the page.
 - Text with Thai letters in it has `lang="th"` (WCAG 3.1.2): `langOf` for a whole text or field, `MixedText` for a sentence of the app with somebody's words in it.
 - After a failed submit the cursor goes to the first field with an error. After an action removes the button that had focus, focus goes to the page title. A click outside a dialog with fields does not close it.
+- A button that is disabled while it works gets the focus back afterwards. When an action in a dialog fails, focus stays in the dialog on the button that was pressed.
+- Fields that can stay empty are marked "(optional)"; the others are required.
+- A message (toast) stands at the bottom right, on an open run at the top right, so it never covers the result sign.
 - Buttons and fields are 48 px high (`control-height.md`), small ones 40 px; nothing clickable is under 24 px.
 - Tables at < 768 px turn into stacked rows, not a sideways-scrolling table: the first column as a title, the rest in one line under it as "label value" (no label where the value says enough).
+
+## Tour
+On the first visit the page goes dark, one spot at a time stays lit, and a card joined to it by a piece of the line says what it is for (`web/src/tour/`, `web/src/stores/tour.ts`). Three short tours, each on the page where it is needed first:
+- Projects: the list ("Every project is a line of its own"), then "New project". Without a project only the second.
+- Dashboard of a project: Test cases, Runs, Bugs, Dashboard, in the order of the work.
+- An open run: the stops, the steps, the result sign.
+
+A step whose spot is not on the page is left out. "Next", "Back", "Done"; "Skip tour" and Escape end all three for this browser (`localStorage` `testdesk.tour`). "Tour" in the top bar shows the tour of the page again. No other page opens one by itself, so nobody is interrupted in a form. It is a native modal dialog: focus stays in the card, the keys of a run are off, and focus goes back afterwards. When the browser cannot store anything, the tour does not open by itself.
 
 ## Screen: login
 Route: `/login`. Under the headline one line says what the app is: "testdesk is a test case and bug tracker for small QA teams." Tabs "Log in" and "Sign up" (real `<button role="tab">`).
@@ -41,14 +52,14 @@ API: `POST /api/auth/login`, `POST /api/auth/signup`, `GET /api/auth/me` (on app
 
 ## Screen: projects
 Route: `/projects`, and `/projects/{projectId}/members`.
-- List of my projects, each on its own line coming in from the page edge: name, my role, open bugs, last run date. Button "New project" opens a `<dialog>` with name and description.
-- Members page: table of members (name, email, role); owner sees "Add member" (email field) and "Remove". Removing yourself as the last owner is refused with a message. Under the table the owner has "Delete project", with a confirm dialog that names it and says that it is for every member and for good.
+- List of my projects, each on its own line coming in from the page edge: name, my role, bugs not fixed yet, last run date. Button "New project" opens a `<dialog>` with name and description.
+- Members page: table of members (name, email, role); owner sees "Add member" (email field) and "Remove", which asks first and names the member. Removing yourself as the last owner is refused with a message in that dialog. Under the table the owner has "Delete project", with a confirm dialog that names it and says that it is for every member and for good.
 States: empty ("No projects yet" + New project button), loading (skeleton rows), error (message + Retry), saving.
 API: `GET /api/projects`, `POST /api/projects`, `GET /api/projects/{projectId}`, `DELETE /api/projects/{projectId}`, `GET /api/projects/{projectId}/members`, `POST /api/projects/{projectId}/members`, `DELETE /api/projects/{projectId}/members/{userId}`.
 
 ## Screen: cases
 Route: `/projects/{projectId}/cases`, `/projects/{projectId}/cases/new`, `/projects/{projectId}/cases/{caseId}`.
-- Table: id, title with its tags under it, priority, updated. Search box (title) and "Tag" (text input with suggestions from the cases on screen; the API has no tag list). Both are kept in the URL, so Back returns to the same list. Pagination 50 per page.
+- Table: id, title with its tags under it, priority, updated. "Search title or ID" ("TC-5" finds that case) and "Tag" (text input with suggestions from the cases on screen; the API has no tag list). Both are kept in the URL, so Back returns to the same list. Pagination 50 per page.
 - The checkboxes are the stops on the line; a picked case becomes an interchange. With something picked, a black bar at the bottom holds "Clear" and "Start run with N selected" (goes to `runs/new?cases=<ids>`). "Select all" is written next to its checkbox at every width. The selection covers the page on screen and is cleared when the list changes.
 - Editor: title, preconditions (textarea), steps (ordered list: add, remove, move up/down with buttons, each step has action + expected), expected result, priority (select), tags (comma separated). Save, Cancel, Delete (confirm `<dialog>`; the message says that it cannot be undone and that runs keep their copy). A new case opens its own page after saving; saving again stays there. Leaving with unsaved changes asks first ("Keep editing" / "Discard").
 - "Export CSV" button downloads the filtered list.
@@ -59,12 +70,12 @@ API: `GET /api/projects/{projectId}/cases`, `POST /api/projects/{projectId}/case
 ## Screen: run
 Route: `/projects/{projectId}/runs`, `/projects/{projectId}/runs/new`, `/projects/{projectId}/runs/{runId}`.
 - Runs list, newest first, 50 per page: name (link), type, status (open/closed), the counts in words ("3 passed, 1 failed, 2 untested"; a zero is left out), pass rate, started by, date. Button "New run".
-- New run: name, type (radio: regression, smoke, uat), "Cases in the new run" (a list, prefilled from `?cases=<ids>`, each with "Remove"), and "Add cases": the cases of the project, 50 at a time ("Show more"), each with "Add", and "Add all N" for what is listed; the search on top filters them by title. A project without cases gets the link "Write your first test case". Cases that are gone are left out and counted in a message. Without a case: "Choose at least one case". Leaving with a name or chosen cases asks first; cases that came with the link alone do not count. Leaving while the run is being created does not pull the user back.
+- New run: name, type (radio: regression, smoke, UAT), "Cases in the new run" (a list, prefilled from `?cases=<ids>`, each with "Remove"), and "Add cases": the cases of the project, 50 at a time ("Show more"), each with "Add", and "Add all N" for what is listed; the search on top filters them by title. A project without cases gets the link "Write your first test case". Cases that are gone are left out and counted in a message. Without a case: "Choose at least one case". Leaving with a name or chosen cases asks first; cases that came with the link alone do not count. Leaving while the run is being created does not pull the user back.
 - Run detail: the cases are stops down the line (`RunStops` as rows, `ol[aria-label="Cases in this run"]`), beside them the copy of the current case (title as `h2`, preconditions, steps, expected), the note and the result sign. The result sign stays at the bottom of the screen at every width, with what was just done and "Undo" on top of it. In a very low window it stands in the page instead. The current case is kept in the URL (`?case=<runCaseId>`).
-- A result is saved at once, together with the note, and moves on to the next untested case. Fail stays and brings the note and its buttons into view above the sign: "Save note", "Next untested", a link to every bug already reported from this result ("BUG-7"), and "Create bug" (`bugs/new?runCase=<runCaseId>&run=<runId>`), which saves the note first because the report starts with it. "Step 2 fails here" on a step starts the note with "Step 2: ". A result that is on its way is not sent twice, and its answer lands on its own case wherever the user is by then. Typing a note counts as a move: a late failure does not change the case on screen.
+- A result is saved at once, together with the note, and moves on to the next untested case. Fail stays and brings the note and its buttons into view above the sign: "Save note", "Next untested", a link to every bug already reported from this result ("BUG-7"), and "Create bug" (`bugs/new?runCase=<runCaseId>&run=<runId>`), which saves the note first because the report starts with it. "Fails here" on a step fails the case and starts the note with "Step 2: ", with the cursor in it. A result that is on its way is not sent twice, and its answer lands on its own case wherever the user is by then. Typing a note counts as a move: a late failure does not change the case on screen.
 - An unsaved note stays with its case; leaving the page with one asks first ("Keep editing" / "Discard").
 - With focus on a stop, the arrows, Home and End reach every case, also in a closed run and with the shortcuts off (WCAG 2.1.1).
-- Keyboard: arrows move, P/F/B/S set the result, U takes the last result back (by saving the old one); a note that was saved or typed after it stays. On a Thai keyboard layout the same keys work. Never while typing in a field or with a dialog open. The checkbox "Keyboard shortcuts" turns them off for this browser (WCAG 2.1.4); every action also has a button ("Undo").
+- Keyboard: arrows move, P/F/B/S set the result, N puts the cursor in the note, U takes the last result back (by saving the old one); a note that was saved or typed after it stays. On a Thai keyboard layout the same keys work. Never while typing in a field or with a dialog open. The checkbox "Keyboard shortcuts" turns them off for this browser (WCAG 2.1.4); every action also has a button ("Undo").
 - When every case of an open run has a result, also when it is opened again: the pass rate as heading ("50% passed", "1 of 2 cases that ran passed"), with focus on it. The stops still open their case, so a result can be corrected.
 - "Close run" (confirm dialog, says how many are untested). Closed run: no result buttons, no keys, banner "This run is closed". A note typed before somebody else closed the run stays on the page to copy.
 - "Export CSV" for the run's results.
@@ -85,7 +96,8 @@ API: `GET /api/projects/{projectId}/bugs`, `POST /api/projects/{projectId}/bugs`
 
 ## Screen: dashboard
 Route: `/projects/{projectId}` (default screen of a project).
-- "Bugs not fixed yet" comes first, in one line on a laptop, so that it and the latest run are seen without scrolling at 1280x720: four links, "2 blocker", "0 critical", "0 major", "1 minor", to `bugs?status=not_fixed&severity=<severity>`.
+- The description of the project, when it has one, stands under the title.
+- "Bugs not fixed yet" comes first after it, in one line on a laptop, so that it and the latest run are seen without scrolling at 1280x720: four links, "2 blocker", "0 critical", "0 major", "1 minor", to `bugs?status=not_fixed&severity=<severity>`.
 - "Latest runs" (`ol`, newest first, 5): name (link to the run), the percentage, the counts in words, and a bar whose filled part is the pass rate: black on grey, no colour and no legend, because there is one series and the number stands beside it. "no results" and no bar for a run with nothing counted.
 - "Recent activity" (`ol`, 10): sentences with who and when, for example "Nok moved BUG-1 to in progress", "Nok set TC-1 to failed in Sprint 12", "Nok closed Sprint 12". The time is a `<time datetime>`.
 - An answer that arrives after going to another project never shows there.

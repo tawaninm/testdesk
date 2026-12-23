@@ -35,6 +35,8 @@ export interface CreateCaseRowInput {
 export interface ListCasesFilter {
   projectId: string;
   qPattern?: string;
+  /** The number in a searched id such as TC-5; that case is found as well. */
+  caseNo?: number;
   tag?: string;
 }
 
@@ -142,7 +144,13 @@ function buildCaseFilterWhere(filter: ListCasesFilter): {
 
   if (filter.qPattern !== undefined) {
     params.push(filter.qPattern);
-    conditions.push(`tc.title ILIKE $${params.length} ESCAPE '\\'`);
+    const inTitle = `tc.title ILIKE $${params.length} ESCAPE '\\'`;
+    if (filter.caseNo === undefined) {
+      conditions.push(inTitle);
+    } else {
+      params.push(filter.caseNo);
+      conditions.push(`(${inTitle} OR tc.case_no = $${params.length})`);
+    }
   }
 
   if (filter.tag !== undefined) {

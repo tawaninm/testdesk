@@ -64,6 +64,19 @@ describe("test cases", () => {
     expect(all.items.map((c) => c.id)).toEqual([login.id, pay.id]); // newest first
   });
 
+  it("finds a case by its id as well, and only that one", async () => {
+    const { client } = await signup();
+    const p = await newProject(client);
+    const made: Record<string, unknown>[] = [];
+    for (let i = 0; i < 11; i++) made.push(await newCase(client, p.id, { title: `Case ${i}` }));
+    const mention = await newCase(client, p.id, { title: "Same as TC-1 with a new card" });
+    const ids = async (q: string) => ok<Page>(await client.get(`/projects/${p.id}/cases?q=${encodeURIComponent(q)}`), 200).items.map((c) => c.id);
+    expect(await ids("TC-1")).toEqual([mention.id, made[0]!["id"]]); // not TC-10, TC-11 or TC-12
+    expect(await ids(" tc-10 ")).toEqual([made[9]!["id"]]);
+    expect(await ids("TC-99999999999999999999")).toEqual([]);
+    expect((await client.get(`/projects/${p.id}/cases/export?q=tc-10`)).text).toContain("Case 9");
+  });
+
   it("20 cases created at once get TC-1 to TC-20 with no repeats or gaps", async () => {
     const { client } = await signup();
     const p = await newProject(client);

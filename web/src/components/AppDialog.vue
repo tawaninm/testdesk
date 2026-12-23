@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, onUpdated, ref, useId, watch } from "vue";
 
 const props = defineProps<{
   open: boolean;
@@ -14,6 +14,7 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLDialogElement | null>(null);
 const titleId = useId();
 let previousFocus: HTMLElement | null = null;
+let lastFocus: HTMLElement | null = null;
 
 function openModal(): void {
   const el = dialogRef.value;
@@ -54,6 +55,15 @@ onMounted(() => {
   }
 });
 
+function rememberFocus(event: FocusEvent): void {
+  lastFocus = event.target instanceof HTMLElement ? event.target : null;
+}
+
+// The button that was pressed is disabled while it works and loses focus; when it failed, focus goes back to it
+onUpdated(() => {
+  if (props.open && document.activeElement === document.body) lastFocus?.focus();
+});
+
 onBeforeUnmount(() => {
   if (dialogRef.value?.open) {
     dialogRef.value.close();
@@ -75,6 +85,7 @@ function handleNativeClose(): void {
     ref="dialogRef"
     class="app-dialog"
     :aria-labelledby="titleId"
+    @focusin="rememberFocus"
     @cancel.prevent="handleCancel"
     @close="handleNativeClose"
   >
