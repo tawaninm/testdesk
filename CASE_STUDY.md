@@ -44,7 +44,7 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 
 ## Results on 23 December 2026
 
-- 352 unit and API tests, 173 Cypress tests and a Postman collection of 54 requests with 78 checks pass in CI, on PostgreSQL 18.
+- 353 unit and API tests, 194 Cypress tests and a Postman collection of 54 requests with 78 checks pass in CI, on PostgreSQL 18.
 - The same Postman collection passes against the live app.
 - Lighthouse on the login page: performance 99 on mobile and 100 on desktop, accessibility 100.
 - The UX audit and two code reviews found 25 critical and major defects. All were fixed, each after a failing test.

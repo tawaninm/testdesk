@@ -16,7 +16,7 @@ Direction "Line", approved by Tawan on 2026-12-23 from a playable prototype: a r
 Patterns not to use: cream or beige background, gradient hero blocks, glassmorphism, italic words inside headings, "01 / 02 / 03" section labels, pill-shaped primary buttons, emoji in headings or buttons, cards, coloured status pills, decorative illustrations, centred marketing layout on app screens.
 
 ## Layout shell (all screens after login)
-- Top bar: product name, project switcher (select), user name, "Tour", "Log out".
+- Top bar: product name, project switcher (select), "Docs", user name, "Tour", "Log out".
 - Nav under the top bar (Dashboard, Test cases, Runs, Bugs, Members): five stops on the project's line. All five fit from 320 px up; the nav never scrolls sideways.
 - From the current stop the line turns down into the page and passes every stop in it (`data-stop`: table rows, steps, notices), then ends with a black bar after the last one. Where too little width is left to the right of the stop, and on every phone, it first runs to the left edge (`AppShell`).
 - Every screen starts with `PageHeader` (title, actions on the right), then a `.page-body`. Content starts at `--hang`, to the right of the line.
@@ -40,6 +40,14 @@ On the first visit the page goes dark, one spot at a time stays lit, and a card 
 - An open run: the stops, the steps, the result sign.
 
 A step whose spot is not on the page is left out. "Next", "Back", "Done"; "Skip tour" and Escape end all three for this browser (`localStorage` `testdesk.tour`). "Tour" in the top bar shows the tour of the page again. No other page opens one by itself, so nobody is interrupted in a form. It is a native modal dialog: focus stays in the card, the keys of a run are off, and focus goes back afterwards. When the browser cannot store anything, the tour does not open by itself.
+
+## Screen: docs (`/docs`)
+Open to everybody, without a login and without the API. `docs/guide.md` is the one source: `web/guide-plugin.ts` renders it when the app is built and puts three files next to it, `/docs.md` (the same text), `/openapi.yaml` (the contract) and `/llms.txt` (what an AI finds where).
+
+- "Copy as Markdown" copies the whole text of `/docs.md`; "Open Markdown" opens the file. When the browser refuses to copy, the message says to use the file.
+- Each heading is a stop on the line and has its own address (`/docs#runs`). "On this page" stands on the right, below 1000 px above the text.
+- Reached from the login page ("Read the docs") and from the top bar ("Docs"). "Open the app" leads to the projects.
+- When a page changes, `docs/guide.md` changes in the same commit.
 
 ## Screen: login
 Route: `/login`. Under the headline one line says what the app is: "testdesk is a test case and bug tracker for small QA teams." Tabs "Log in" and "Sign up" (real `<button role="tab">`).

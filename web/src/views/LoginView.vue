@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage, isTransientError, type LoginInput } from "../api/client.ts";
 import { EMAIL_RE } from "../components/email.ts";
@@ -193,7 +193,7 @@ async function handleSignup(event: Event): Promise<void> {
     <section class="account" aria-labelledby="auth-title">
       <p class="wordmark">testdesk</p>
       <h1 id="auth-title">Write test cases, run them, report what broke.</h1>
-      <p class="what">testdesk is a test case and bug tracker for small QA teams.</p>
+      <p class="what">testdesk is a test case and bug tracker for small QA teams. <RouterLink to="/docs">Read the docs</RouterLink></p>
 
       <div class="tab-list" role="tablist" data-part="tabs" aria-label="Account access">
         <button

@@ -13,6 +13,8 @@ A web app for a small QA team: write test cases, run them, and report what broke
 
 Built by one person with AI coding agents. [How it was built](#how-it-was-built) says who did what.
 
+How to use it, and how to call its API: [docs](https://testdesk-five.vercel.app/docs), also as [plain Markdown](https://testdesk-five.vercel.app/docs.md) for AI assistants.
+
 ## Try it on your machine
 
 Needs Node 22.12 or newer. No database to install: without one, the app runs on an in-memory Postgres ([PGlite](https://pglite.dev)).
@@ -65,7 +67,7 @@ python scripts/verify.py e2e         # builds the app and runs every Cypress spe
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18: 352 unit and API tests, 173 browser tests and 78 Postman checks on 23 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 353 unit and API tests, 194 browser tests and 78 Postman checks on 23 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.

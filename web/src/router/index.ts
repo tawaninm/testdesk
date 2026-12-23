@@ -41,6 +41,12 @@ export const router = createRouter({
       meta: { publicOnly: true, title: "Log in" },
     },
     {
+      path: "/docs",
+      name: "docs",
+      component: () => import("../views/DocsView.vue"),
+      meta: { title: "Docs" },
+    },
+    {
       path: "/",
       component: AppShell,
       meta: { requiresAuth: true },
@@ -135,6 +141,7 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  if (to.name === "docs") return true; // readable without an account, and while the API is asleep
   const auth = useAuthStore();
   await auth.init();
   if (auth.unreachable) return false; // App.vue says so; the address stays for Retry

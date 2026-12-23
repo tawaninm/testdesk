@@ -179,6 +179,7 @@ async function handleLogout(): Promise<void> {
         </select>
       </div>
       <span class="user-name muted" :lang="langOf(auth.user?.displayName)">{{ auth.user?.displayName }}</span>
+      <RouterLink to="/docs" class="docs-link">Docs</RouterLink>
       <div class="header-actions">
         <button v-if="tourHere" type="button" class="btn btn-sm" @click="tour.start(tourHere)">Tour</button>
         <button type="button" class="btn btn-sm" :disabled="loggingOut" @click="handleLogout">Log out</button>
@@ -275,6 +276,10 @@ async function handleLogout(): Promise<void> {
   white-space: nowrap;
 }
 
+.docs-link:not(:hover) {
+  text-decoration: none;
+}
+
 .header-actions {
   display: flex;
   flex: none;
@@ -351,7 +356,13 @@ async function handleLogout(): Promise<void> {
 
   .switcher {
     order: 3;
-    grid-column: 1 / -1;
+    grid-column: 1 / 3;
+  }
+
+  .docs-link {
+    order: 4;
+    justify-self: end;
+    padding: var(--space-2);
   }
 
   .switcher-select {

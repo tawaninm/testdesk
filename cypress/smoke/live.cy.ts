@@ -27,6 +27,17 @@ describe("the live app", () => {
     });
   });
 
+  it("the docs are there for people and for AI", () => {
+    cy.request("/docs.md").then(({ body, headers }) => {
+      expect(headers["content-type"]).to.match(/^text\/markdown/);
+      expect(body).to.match(/^# testdesk docs/);
+    });
+    cy.request("/llms.txt").its("headers.content-type").should("match", /^text\/plain/);
+    cy.request("/openapi.yaml").its("body").should("match", /^openapi: 3\.1/);
+    cy.visit("/docs");
+    cy.contains("h1", "testdesk docs").should("be.visible");
+  });
+
   it("a visitor logs in with a demo account, opens each page of a project, and logs out", () => {
     cy.visit("/login");
     button("Log in as Nok").click();
