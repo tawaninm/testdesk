@@ -124,6 +124,7 @@ describe("new bug", () => {
   it("comes from a failed result with the report already written, and the run shows it", () => {
     withFailedCase((project, run, formUrl) => {
       cy.visit(`/projects/${project.id}/runs/${run.id}`);
+      cy.get('main ol[aria-label="Cases in this run"] button').first().click(); // a finished run opens at its pass rate
       cy.contains("main a", "Create bug").click();
       cy.location().should((l) => { expect(l.pathname + l.search).to.equal(formUrl); });
       cy.contains("main a", "Pay with a saved card").should("have.attr", "href").and("contain", `/runs/${run.id}`);
@@ -140,6 +141,7 @@ describe("new bug", () => {
         expect(items[0]).to.include({ runCaseId: run.cases[0]!.id, severity: "critical", actual: "Step 2: no receipt" });
       });
       cy.visit(`/projects/${project.id}/runs/${run.id}`);
+      cy.get('main ol[aria-label="Cases in this run"] button').first().click(); // a finished run opens at its pass rate
       cy.contains("main a", "BUG-1").should("be.visible");
     });
   });
