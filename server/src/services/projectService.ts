@@ -79,8 +79,9 @@ export async function createProject(
 export async function listProjects(
   pool: Pool,
   userId: string,
+  onlyProjectId?: string,
 ): Promise<ProjectSummary[]> {
-  const rows = await listUserProjects(pool, userId, OPEN_BUG_STATUSES);
+  const rows = await listUserProjects(pool, userId, OPEN_BUG_STATUSES, onlyProjectId);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,

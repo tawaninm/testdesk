@@ -4,6 +4,7 @@ import { createLoginProviders } from "./adapters/loginProviders.ts";
 import { csrfOrigin } from "./middleware/csrfOrigin.ts";
 import { createErrorHandler, notFoundHandler } from "./middleware/errorHandler.ts";
 import { securityHeaders } from "./middleware/securityHeaders.ts";
+import { resolveCredential } from "./middleware/session.ts";
 import { rejectUnstorableText } from "./middleware/validateBody.ts";
 import type { LoginProvider, Mailer } from "./ports.ts";
 import { createApiRouter } from "./routes/index.ts";
@@ -65,9 +66,9 @@ function assertFakeIdpAllowed(origin: string): void {
 
 /**
  * Builds the API. Contract: contract/openapi.yaml, mounted under /api.
- * Middleware order: headers -> CSRF Origin (403) -> JSON parse (400) / 100 KB limit (413)
- * -> text Postgres cannot store (400) -> API routes (session 401 -> schema validation 400 -> handler)
- * -> 404 not_found -> errorHandler.
+ * Middleware order: headers -> credential resolution (400 two_credentials) -> CSRF Origin (403)
+ * -> JSON parse (400) / 100 KB limit (413) -> text Postgres cannot store (400)
+ * -> API routes (auth 401/429 -> schema validation 400 -> handler) -> 404 not_found -> errorHandler.
  */
 export function createApp(config: AppConfig): Express {
   if (config.fakeIdp) {
@@ -82,6 +83,7 @@ export function createApp(config: AppConfig): Express {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(securityHeaders);
+  app.use(resolveCredential);
   app.use(csrfOrigin(config.origin));
   app.use(express.json({ limit: MAX_JSON_BODY_BYTES, strict: false }));
   app.use(rejectUnstorableText);
