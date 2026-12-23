@@ -42,6 +42,8 @@ describe("dashboard", () => {
       cy.contains("main a", "Checkout").click();
       cy.location("pathname").should("eq", `/projects/${project.id}`);
       cy.get("main h1").should("have.text", "Dashboard");
+      cy.contains("main a", "Write your first test case").should("be.visible");
+      cy.contains("main", /not fixed yet|recent activity/i).should("not.exist"); // four zeros say nothing yet
       cy.contains("main a", "Write your first test case").click();
       cy.location("pathname").should("eq", `/projects/${project.id}/cases/new`);
     });
@@ -92,6 +94,21 @@ describe("dashboard", () => {
       cy.location("search").should("contain", "status=not_fixed").and("contain", "severity=blocker");
       cy.get("main tbody tr").should("have.length", 2);
       field("Status").find("option:selected").should("have.text", "not fixed yet");
+    });
+  });
+
+  // Cypress scrolls to what it looks for, so the place on the screen is measured before anything else.
+  it("answers both questions without scrolling on a laptop: what is broken, and how did the last run go", () => {
+    signup("Nok");
+    newProject().then((project) => {
+      for (const n of [1, 2, 3, 4, 5]) newRun(project.id, `Sprint ${n}`, ["pass", "fail"]);
+      newBug(project.id, "Paid twice", "blocker");
+      cy.viewport(1280, 720);
+      cy.visit(`/projects/${project.id}`);
+      cy.get('main [aria-label="Bugs not fixed yet"] a, main ol[aria-label="Latest runs"] > li:first-child').should(($el) => {
+        expect($el).to.have.length(5);
+        for (const el of $el) expect(el.getBoundingClientRect().bottom, el.textContent).to.be.lessThan(720);
+      });
     });
   });
 
