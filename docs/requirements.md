@@ -16,7 +16,7 @@ A small QA team keeps test cases and bug reports in spreadsheets. Results of a r
 3. Test cases: title, preconditions, steps (ordered list), expected result, priority (low/medium/high/critical), tags. Create, edit, soft delete, search by title or tag.
 4. Test runs: name, type (regression/smoke/UAT), pick cases. The run stores a copy of each case at start. Record a result per case: pass, fail, blocked, skipped, with a note. Close the run; a closed run is read only.
 5. Bug reports: created from a failed result (prefilled with the case steps and expected result) or on their own. Fields: title, steps to reproduce, expected, actual, severity (minor/major/critical/blocker), status, linked result.
-6. Bug status flow: open -> in_progress -> fixed -> verified -> closed; fixed -> reopened -> in_progress.
+6. Bug status flow: open -> in_progress -> fixed -> verified -> closed; fixed, verified and closed -> reopened -> in_progress. Every move can be taken back (Tawan, 2026-12-23: a wrong click could not be undone, and a closed bug could never come back).
 7. Dashboard per project: pass rate of the latest 5 runs, open bugs by severity.
 8. CSV export of test cases and of one run's results.
 

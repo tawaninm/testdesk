@@ -239,12 +239,12 @@ describe("new bug", () => {
 });
 
 describe("one bug", () => {
-  it("offers only the next steps, all the way to closed, and by the way back", () => {
+  it("offers the next steps all the way to closed, one step back, and Reopen", () => {
     withProject((project, url) => {
       newBug(project.id, { title: "Paid twice" }).then((bug) => {
         cy.visit(`${url}/${bug.id}`);
         const offers = (labels: string[]) =>
-          cy.get('main [role="group"][aria-label="Next step"] button').should(($b) => {
+          cy.get('main [role="group"][aria-label="Move the bug"] button').should(($b) => {
             expect([...$b].map((b) => b.textContent.trim())).to.have.members(labels);
           });
         status("open");
@@ -253,21 +253,66 @@ describe("one bug", () => {
         status("in progress");
         expectAnnounced(/in progress/i);
         cy.focused().should("exist").and("not.match", "body");
-        offers(["Mark fixed"]);
+        offers(["Mark fixed", "Back to open"]);
         button("Mark fixed").click();
         status("fixed");
-        offers(["Verify", "Reopen"]);
+        offers(["Verify", "Reopen", "Back to in progress"]);
         button("Reopen").click();
         status("reopened");
+        offers(["Start work", "Back to fixed"]);
         button("Start work").click();
         button("Mark fixed").click();
         button("Verify").click();
         status("verified");
-        offers(["Close"]);
+        offers(["Close", "Reopen", "Back to fixed"]);
         button("Close").click();
         status("closed");
-        cy.get('main [role="group"][aria-label="Next step"]').should("not.exist");
+        offers(["Reopen", "Back to verified"]);
+        cy.focused().should("have.attr", "data-status"); // not on Reopen: a second Enter must not undo the closing
+        button("Back to verified").click();
+        status("verified");
+        button("Back to fixed").click();
+        button("Back to in progress").click();
+        button("Back to open").click();
+        status("open");
+        offers(["Start work"]);
+      });
+    });
+  });
+
+  it("the message after a move has Undo, which goes back to exactly where the bug was", () => {
+    withProject((project, url) => {
+      newBug(project.id, { title: "Wrong button" }).then((bug) => {
+        for (const to of ["in_progress", "fixed", "verified", "closed"] as const) move(project.id, bug.id, to);
+        cy.visit(`${url}/${bug.id}`);
+        field("Actual").type(" at all");
+        button("Reopen").click();
+        status("reopened");
+        cy.contains('[aria-live="polite"]', "Moved to reopened").contains("button", "Undo").click();
+        status("closed");
+        expectAnnounced("Back to closed");
+        cy.get('[aria-live="polite"]').contains("button", "Undo").should("not.exist");
         cy.focused().should("exist").and("not.match", "body");
+        field("Actual").should("have.value", "It does not at all");
+      });
+    });
+  });
+
+  it("Undo does not take back what a colleague did in between, and is gone on another page", () => {
+    withProject((project, url) => {
+      newBug(project.id, { title: "Shared" }).then((bug) => {
+        for (const to of ["in_progress", "fixed"] as const) move(project.id, bug.id, to);
+        cy.visit(`${url}/${bug.id}`);
+        button("Verify").click();
+        status("verified").then(() => { move(project.id, bug.id, "reopened"); });
+        cy.get('[aria-live="polite"]').contains("button", "Undo").click();
+        expectAnnounced(/already.*reopened/i);
+        status("reopened");
+        button("Start work").click();
+        cy.get('[aria-live="polite"]').contains("button", "Undo").should("be.visible");
+        cy.contains("nav a", "Bugs").click();
+        cy.contains("main h1", "Bugs").should("be.visible");
+        cy.contains("button", "Undo").should("not.exist");
       });
     });
   });

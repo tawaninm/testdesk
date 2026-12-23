@@ -368,8 +368,8 @@ export const api = {
       { body: patch },
     );
   },
-  transitionBug(projectId: string, bugId: string, to: BugStatus): Promise<Bug> {
-    const body: TransitionBugInput = { to };
+  transitionBug(projectId: string, bugId: string, from: BugStatus, to: BugStatus): Promise<Bug> {
+    const body: TransitionBugInput = { from, to };
     return apiRequest<Bug>(
       "POST",
       `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}/transition`,

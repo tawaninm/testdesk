@@ -223,7 +223,7 @@ export async function transitionBug(
       throw new NotFoundError();
     }
 
-    if (!canTransition(currentStatus, input.to)) {
+    if ((input.from ?? currentStatus) !== currentStatus || !canTransition(currentStatus, input.to)) {
       throw new ConflictError(
         "invalid_transition",
         `Cannot transition bug from ${currentStatus} to ${input.to}`,

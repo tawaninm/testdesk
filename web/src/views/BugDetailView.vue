@@ -5,6 +5,8 @@ import { api, ApiError, type Bug, type BugStatus } from "../api/client.ts";
 import BugFields from "../bugs/BugFields.vue";
 import {
   BUG_STATUS_LABEL,
+  NEXT_STEPS,
+  STEP_BACK,
   bugToFormValues,
   diffBugPatch,
   emptyBugForm,
@@ -22,7 +24,7 @@ import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
-import { useToastStore } from "../stores/toast.ts";
+import { useToastStore, type ToastAction } from "../stores/toast.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 type PageStatus = "loading" | "ready" | "not_found" | "error";
@@ -84,6 +86,7 @@ let deleteInFlight = false;
 
 let loadToken = 0;
 let left = false;
+let undoToast: ToastAction | null = null;
 
 const isDirty = computed(
   () =>
@@ -167,7 +170,8 @@ function applyStatusOnly(bug: Bug): void {
 }
 
 function focusAfterTransition(): void {
-  const firstBtn = nextStepGroupRef.value?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+  // Not on Reopen after closing: a second Enter would take the closing back
+  const firstBtn = nextStepGroupRef.value?.querySelector<HTMLButtonElement>(".btn-primary:not(:disabled)");
   if (firstBtn) {
     firstBtn.focus();
   } else {
@@ -181,6 +185,7 @@ async function loadBug(): Promise<void> {
   if (!pid || !bid) return;
 
   const token = ++loadToken;
+  dropUndo();
   pageStatus.value = "loading";
   loadError.value = null;
   loadedBug.value = null;
@@ -282,7 +287,14 @@ async function handleSave(event: Event): Promise<void> {
   }
 }
 
-async function handleTransition(to: BugStatus): Promise<void> {
+const nextSteps = computed(() => NEXT_STEPS[bugStatus.value].filter((to) => allowedTransitions.value.includes(to)));
+const stepBack = computed(() => {
+  const to = STEP_BACK[bugStatus.value];
+  return to && allowedTransitions.value.includes(to) ? to : null;
+});
+
+/** `from` is what the user saw: when a colleague moved the bug since, the API refuses and the page shows where it is. */
+async function handleTransition(from: BugStatus, to: BugStatus, isUndo = false): Promise<void> {
   if (transitionInFlight || !projectId.value || !bugId.value) return;
   const pid = projectId.value;
   const bid = bugId.value;
@@ -295,11 +307,17 @@ async function handleTransition(to: BugStatus): Promise<void> {
   let shouldRefocus = false;
 
   try {
-    const moved = await api.transitionBug(pid, bid, to);
+    const moved = await api.transitionBug(pid, bid, from, to);
     if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
 
     applyStatusOnly(moved);
-    toast.announce(`Moved to ${BUG_STATUS_LABEL[moved.status]}`);
+    if (isUndo) {
+      toast.announce(`Back to ${BUG_STATUS_LABEL[moved.status]}`);
+    } else {
+      const undo = { label: "Undo", run: () => void handleTransition(to, from, true) };
+      toast.announce(`Moved to ${BUG_STATUS_LABEL[moved.status]}`, "info", undo);
+      undoToast = toast.action;
+    }
     shouldRefocus = true;
   } catch (err) {
     if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
@@ -394,8 +412,15 @@ async function handleConfirmDelete(): Promise<void> {
   }
 }
 
+/** Undo belongs to this bug: it does not follow the user to another one. */
+function dropUndo(): void {
+  if (undoToast && toast.action === undoToast) toast.clear();
+  undoToast = null;
+}
+
 onBeforeUnmount(() => {
   left = true;
+  dropUndo();
 });
 </script>
 
@@ -434,18 +459,27 @@ onBeforeUnmount(() => {
             ref="nextStepGroupRef"
             class="next-step-group"
             role="group"
-            aria-label="Next step"
+            aria-label="Move the bug"
           >
             <button
-              v-for="target in allowedTransitions"
+              v-for="target in nextSteps"
               :key="target"
               type="button"
               class="btn"
-              :class="{ 'btn-primary': target === allowedTransitions[0] }"
+              :class="{ 'btn-primary': target === nextSteps[0] && target !== 'reopened' }"
               :disabled="transitioning"
-              @click="handleTransition(target)"
+              @click="handleTransition(bugStatus, target)"
             >
               {{ TRANSITION_LABEL[target] }}
+            </button>
+            <button
+              v-if="stepBack"
+              type="button"
+              class="btn"
+              :disabled="transitioning"
+              @click="handleTransition(bugStatus, stepBack)"
+            >
+              Back to {{ BUG_STATUS_LABEL[stepBack] }}
             </button>
           </div>
         </div>

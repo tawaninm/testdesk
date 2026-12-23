@@ -3,6 +3,12 @@ import { useToastStore } from "../stores/toast.ts";
 import MixedText from "./MixedText.vue";
 
 const toast = useToastStore();
+
+function runAction(): void {
+  const action = toast.action;
+  toast.clear();
+  action?.run();
+}
 </script>
 
 <template>
@@ -12,6 +18,9 @@ const toast = useToastStore();
       class="live-toast plate"
     >
       <p class="wrap-anywhere"><MixedText :text="toast.message" /></p>
+      <button v-if="toast.action" type="button" class="btn btn-sm" @click="runAction">
+        {{ toast.action.label }}
+      </button>
       <button
         type="button"
         class="btn btn-sm"
@@ -45,6 +54,10 @@ const toast = useToastStore();
   box-shadow: 0 0 0 2px var(--color-surface);
   font-weight: var(--font-weight-bold);
   pointer-events: auto;
+}
+
+.live-toast p {
+  flex: 1;
 }
 
 .btn {

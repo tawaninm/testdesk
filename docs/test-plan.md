@@ -14,7 +14,7 @@
 | AC3 | สร้าง แก้ ลบ (soft) test case; ค้นด้วย title และ tag; ชื่อซ้ำได้ `duplicateTitle: true` | int, e2e | `server/test/cases.test.ts`, `cypress/e2e/cases.cy.ts` |
 | AC4 | เริ่ม run จาก case ที่เลือก, แก้ case หลังเริ่ม run แล้ว run case ไม่เปลี่ยน, บันทึกผล, ปิด run, ปิดแล้วบันทึกผลได้ 409 | int, e2e | `server/test/runs.test.ts`, `cypress/e2e/runs.cy.ts` |
 | AC5 | สร้าง bug จาก run case ที่ fail; ส่ง Idempotency-Key เดิมซ้ำได้ 200 และ bug เดิม มีแถวเดียว; run case ที่ไม่ใช่ fail ได้ 409 | int | `server/test/bugs.test.ts` |
-| AC6 | status flow: ทุกคู่ (from, to) 36 คู่ อนุญาตเฉพาะ 6 คู่ใน OpenAPI | unit | `server/src/services/bugStatus.test.ts` |
+| AC6 | status flow: ทุกคู่ (from, to) 36 คู่ อนุญาตเฉพาะ 8 ทางไปข้างหน้าใน OpenAPI และทางย้อนของแต่ละคู่ (รวม 16) | unit | `server/src/services/bugStatus.test.ts` |
 | AC7 | pass rate: pass/(total-skipped-untested), ตัวหาร 0 ได้ null, ไม่มี NaN | unit | `server/src/services/passRate.test.ts` |
 | AC8 | CSV: header ถูก, มี BOM, ภาษาไทยอ่านได้, เซลล์ขึ้นต้น `= + - @` tab CR ถูกเติม `'`; ตะวันเปิดใน Google Sheets | int + คน | `server/test/export.test.ts` |
 | AC9 | ไม่มี scroll แนวนอนที่ 375, 768, 1280; axe ไม่พบ serious/critical ทุกหน้าและทุก state ที่เปิดได้ (dialog, error) | e2e | `cypress/e2e/a11y.cy.ts` |

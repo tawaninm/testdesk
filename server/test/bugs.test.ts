@@ -78,7 +78,7 @@ describe("bugs", () => {
     ok(await client.post(`${path}/transition`, { to: "closed" }), 409);
     expect(ok<S["Bug"]>(await client.get(path), 200).status).toBe("open");
     const moved = ok<S["Bug"]>(await client.post(`${path}/transition`, { to: "in_progress" }), 200);
-    expect(moved).toMatchObject({ status: "in_progress", allowedTransitions: ["fixed"] });
+    expect(moved).toMatchObject({ status: "in_progress", allowedTransitions: ["fixed", "open", "reopened"] });
   });
 
   it("status cannot be changed through PATCH", async () => {
@@ -177,17 +177,29 @@ describe("transitions", () => {
     return { ...ctx, bug, path };
   }
 
-  it("fixed allows verified and reopened; reopened goes back to in_progress", async () => {
+  it("fixed allows verified, reopened and one step back; reopened goes on to in_progress", async () => {
     const { client, path } = await bugAt("fixed");
-    expect([...ok<S["Bug"]>(await client.get(path), 200).allowedTransitions].sort()).toEqual(["reopened", "verified"]);
+    expect([...ok<S["Bug"]>(await client.get(path), 200).allowedTransitions].sort()).toEqual(["in_progress", "reopened", "verified"]);
     ok(await client.post(`${path}/transition`, { to: "reopened" }), 200);
     expect(ok<S["Bug"]>(await client.post(`${path}/transition`, { to: "in_progress" }), 200).status).toBe("in_progress");
   });
 
-  it("closed is final: any move is 409 invalid_transition and allowedTransitions is []", async () => {
+  it("goes back step by step from closed to open, and a closed bug can be reopened", async () => {
     const { client, path } = await bugAt("verified");
-    expect(ok<S["Bug"]>(await client.post(`${path}/transition`, { to: "closed" }), 200).allowedTransitions).toEqual([]);
-    expectError(await client.post(`${path}/transition`, { to: "reopened" }), 409, "invalid_transition");
+    ok(await client.post(`${path}/transition`, { to: "closed" }), 200);
+    expectError(await client.post(`${path}/transition`, { to: "open" }), 409, "invalid_transition");
+    for (const to of ["verified", "fixed", "in_progress", "open"]) {
+      expect(ok<S["Bug"]>(await client.post(`${path}/transition`, { to }), 200).status).toBe(to);
+    }
+    for (const to of ["in_progress", "fixed", "verified", "closed", "reopened"]) ok(await client.post(`${path}/transition`, { to }), 200);
+  });
+
+  it("with `from`, a move is refused when a colleague moved the bug first, also when it would be allowed now", async () => {
+    const { client, path } = await bugAt("verified");
+    ok(await client.post(`${path}/transition`, { from: "verified", to: "reopened" }), 200);
+    expectError(await client.post(`${path}/transition`, { from: "verified", to: "fixed" }), 409, "invalid_transition"); // reopened -> fixed is a move
+    expect(ok<S["Bug"]>(await client.get(path), 200).status).toBe("reopened");
+    expectError(await client.post(`${path}/transition`, { from: "nowhere", to: "fixed" }), 400, "validation_failed");
   });
 
   it("moving to the status it already has is 409 invalid_transition", async () => {
@@ -199,7 +211,7 @@ describe("transitions", () => {
     const { client, path } = await bugAt("fixed");
     const [a, b] = await Promise.all([
       client.post(`${path}/transition`, { to: "verified" }),
-      client.post(`${path}/transition`, { to: "reopened" }),
+      client.post(`${path}/transition`, { to: "in_progress" }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const winner = (a.status === 200 ? a : b).body as S["Bug"];

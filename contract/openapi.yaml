@@ -633,10 +633,11 @@ paths:
     post:
       tags: [bugs]
       operationId: transitionBug
-      summary: Move a bug to its next status
+      summary: Move a bug to its next status, or take a move back
       description: |
-        Allowed moves: open->in_progress, in_progress->fixed, fixed->verified, verified->closed,
-        fixed->reopened, reopened->in_progress. Anything else is 409 and nothing changes.
+        Forward: open->in_progress->fixed->verified->closed; fixed, verified and closed->reopened;
+        reopened->in_progress. Every one of these moves can also be made backwards. Anything else is 409 and
+        nothing changes. With `from`, the move also counts as refused (409) when the bug has another status by now.
       requestBody:
         required: true
         content:
@@ -647,6 +648,9 @@ paths:
               additionalProperties: false
               properties:
                 to: { $ref: '#/components/schemas/BugStatus' }
+                from:
+                  description: The status the user was looking at, so a move never undoes what a colleague just did
+                  $ref: '#/components/schemas/BugStatus'
       responses:
         '200':
           description: Moved
@@ -995,6 +999,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         allowedTransitions:
+          description: Forward moves first, then the moves that take the last step back
           type: array
           items: { $ref: '#/components/schemas/BugStatus' }
 

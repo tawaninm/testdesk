@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import argon2 from "argon2";
 import type { Pool } from "pg";
 import type { components } from "../../../shared/api.ts";
+import { DEMO_USERS } from "../../../shared/demo.ts";
 import type { LogFn } from "../app.ts";
 import { ConflictError, RateLimitedError, UnauthenticatedError } from "../errors.ts";
 import {
@@ -30,6 +31,9 @@ const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const EMAIL_FAILURE_LIMIT = 5;
 const IP_FAILURE_LIMIT = 20;
 export const SIGNUPS_PER_IP = 20;
+// Their password stands on the login page, so there is nothing to guess; a limit per email would only let
+// anybody lock the demo for everybody. The limit per IP still holds.
+const DEMO_EMAILS: ReadonlySet<string> = new Set(DEMO_USERS.map((u) => u.email));
 
 const ARGON2_OPTIONS = {
   type: argon2.argon2id,
@@ -83,8 +87,8 @@ function emitFailedLoginLog(log: LogFn, email: string, ip: string): void {
   );
 }
 
-function computeRetryAfterSeconds(stats: LoginAttemptStats): number | null {
-  const emailBlocked = stats.emailCount > EMAIL_FAILURE_LIMIT;
+function computeRetryAfterSeconds(email: string, stats: LoginAttemptStats): number | null {
+  const emailBlocked = !DEMO_EMAILS.has(email.toLowerCase()) && stats.emailCount > EMAIL_FAILURE_LIMIT;
   const ipBlocked = stats.ipCount > IP_FAILURE_LIMIT;
   if (!emailBlocked && !ipBlocked) return null;
 
@@ -150,7 +154,7 @@ export async function loginUser(
 
   try {
     const stats = await getLoginAttemptStats(pool, input.email, ip);
-    const retryAfter = computeRetryAfterSeconds(stats);
+    const retryAfter = computeRetryAfterSeconds(input.email, stats);
     if (retryAfter !== null) {
       await deleteLoginAttempt(pool, attemptId);
       attemptDeleted = true;

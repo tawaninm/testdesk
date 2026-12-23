@@ -5,6 +5,8 @@
 // uses its own documentation-range IP and the other test files, which send none, are not counted.
 import request from "supertest";
 import { describe, expect, it } from "vitest";
+import { DEMO_PASSWORD, DEMO_USERS } from "../../shared/demo.ts";
+import { seedDemo } from "../demo/seed.ts";
 import { createApp } from "../src/app.ts";
 import { anon, expectError, ok, ORIGIN, PASSWORD, pool, signup, uniqueEmail } from "./helpers.ts";
 
@@ -70,6 +72,16 @@ describe("login rate limit per email", () => {
     for (let i = 0; i < 3; i++) ok(await login(email, "not the password", "198.51.100.8"), 401);
     const rows = await pool.query<{ ip: string }>("select ip from login_attempts where lower(email) = lower($1)", [email]);
     expect(rows.rows.map((r) => r.ip)).toEqual(["198.51.100.8", "198.51.100.8", "198.51.100.8"]);
+  });
+});
+
+describe("the demo accounts", () => {
+  it("cannot be locked for everybody by wrong passwords; one address still gets only 20 tries", async () => {
+    await seedDemo(pool);
+    const [nok] = DEMO_USERS;
+    for (let i = 0; i < 20; i++) ok(await login(i % 2 ? nok.email : nok.email.toUpperCase(), "not the password", "198.51.100.40"), 401);
+    expectError(await login(nok.email, DEMO_PASSWORD, "198.51.100.40"), 429, "rate_limited");
+    ok(await login(nok.email, DEMO_PASSWORD, "198.51.100.41"), 200);
   });
 });
 

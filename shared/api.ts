@@ -388,9 +388,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a bug to its next status
-         * @description Allowed moves: open->in_progress, in_progress->fixed, fixed->verified, verified->closed,
-         *     fixed->reopened, reopened->in_progress. Anything else is 409 and nothing changes.
+         * Move a bug to its next status, or take a move back
+         * @description Forward: open->in_progress->fixed->verified->closed; fixed, verified and closed->reopened;
+         *     reopened->in_progress. Every one of these moves can also be made backwards. Anything else is 409 and
+         *     nothing changes. With `from`, the move also counts as refused (409) when the bug has another status by now.
          */
         post: operations["transitionBug"];
         delete?: never;
@@ -628,6 +629,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Forward moves first, then the moves that take the last step back */
             allowedTransitions: components["schemas"]["BugStatus"][];
         };
         Dashboard: {
@@ -1579,6 +1581,8 @@ export interface operations {
             content: {
                 "application/json": {
                     to: components["schemas"]["BugStatus"];
+                    /** @description The status the user was looking at, so a move never undoes what a colleague just did */
+                    from?: components["schemas"]["BugStatus"];
                 };
             };
         };

@@ -4,7 +4,7 @@ A web app for a small QA team: write test cases, run them, and report what broke
 
 - **Test cases** with preconditions, steps, expected result, priority and tags. Search, filter, export to CSV.
 - **Runs** (regression, smoke, UAT) take a copy of the chosen cases, so later edits do not change history. Results are set with the keys P, F, B and S or with buttons. When two people test the same case, the second one sees the first one's result instead of overwriting it.
-- **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed next steps are offered.
+- **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed steps are offered, and every move can be taken back.
 - **Dashboard** with the pass rate of the last runs, bugs that are not fixed yet, and who did what.
 
 Built by one person with AI coding agents. [How it was built](#how-it-was-built) says who did what.

@@ -41,6 +41,25 @@ export const TRANSITION_LABEL: Record<BugStatus, string> = {
   reopened: "Reopen",
 };
 
+/** The steps shown as buttons. The API also takes the reverse of every move; Undo uses those. */
+export const NEXT_STEPS: Record<BugStatus, readonly BugStatus[]> = {
+  open: ["in_progress"],
+  in_progress: ["fixed"],
+  fixed: ["verified", "reopened"],
+  verified: ["closed", "reopened"],
+  closed: ["reopened"],
+  reopened: ["in_progress"],
+};
+
+export const STEP_BACK: Record<BugStatus, BugStatus | null> = {
+  open: null,
+  in_progress: "open",
+  fixed: "in_progress",
+  verified: "fixed",
+  closed: "verified",
+  reopened: "fixed",
+};
+
 export interface StatusFilterOption {
   value: "" | BugStatusFilter;
   label: string;
