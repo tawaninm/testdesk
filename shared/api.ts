@@ -156,6 +156,7 @@ export interface paths {
          *     2. Otherwise the provider must call the email verified (Google `email_verified`; GitHub the `primary` address with
          *        `verified`). If not: no account, no link, `unverified`.
          *     3. An account has this email (ignoring case) and it was verified before: the identity is linked to it, nothing else changes.
+         *        If another subject of the same provider is linked to it already, the address has a new owner there: no link, `taken`.
          *     4. An account has this email and it was never verified: somebody else may have made it. In one transaction its
          *        password is removed, its sessions and mail links are deleted, its name becomes the provider's, its email counts as
          *        verified, and the identity is linked.
@@ -165,6 +166,7 @@ export interface paths {
          *     - `cancelled`: the user said no at the provider
          *     - `expired`: state missing, wrong, older than 10 minutes, used before, of the other provider, or from another browser
          *     - `unverified`: rule 2
+         *     - `taken`: rule 3, the account belongs to another person at this provider
          *     - `limited`: over the limit per IP
          *     - `failed`: anything else, such as a provider that refuses, breaks or does not answer within 5 seconds, or a database that is away
          */
@@ -274,6 +276,7 @@ export interface paths {
         /**
          * Add a registered user by email (owner only)
          * @description 409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
+         *     Each person has 30 tries in 15 minutes over all their projects, whatever the answer.
          */
         post: operations["addMember"];
         delete?: never;
@@ -1301,6 +1304,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
         };
     };
     removeMember: {

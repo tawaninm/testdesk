@@ -25,7 +25,7 @@ Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for a
 
 | Rule | Why |
 |---|---|
-| R1 An account at Google or GitHub is recognised by its number there (provider, subject), never by its email. | An email can change, or be given to another person. |
+| R1 An account at Google or GitHub is recognised by its number there (provider, subject), never by its email. | An email can change, or be given to another person. So an account never gets a second login of the same provider: the new owner of an address is turned away, not let in. |
 | R2 A Google or GitHub login is linked to an account that exists already only when the provider says the email is verified. | Otherwise somebody enters your address at GitHub and gets into your account here. |
 | R3 When that account never verified its email, linking also removes its password, ends its sessions and deletes its open mail links, all at once or not at all. | A stranger may have signed up with your address and wait for you to come. After the link they are out. The price: whoever signed up themselves logs in with Google or GitHub from then on. |
 | R4 The database holds only the sha256 of login states and mail links. They end (10 and 30 minutes) and work once. | A copy of the database logs nobody in. |
@@ -36,7 +36,7 @@ Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for a
 
 - Accounts from before 2026-12-23 and the two demo accounts count as verified.
 - Mails go out through Resend without a domain of our own, so they reach only the owner of that Resend account. Everybody else verifies by logging in with Google or GitHub.
-- Limits: 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again", also when a mail could not be sent; 20 sign-ups and "Send again" together per IP in 15 minutes. The mail does not hold the name somebody signed up with: it would let anybody send their own text to any address through testdesk.
+- Limits: 30 tries to add a member per person in 15 minutes, because the answer tells who has an account; 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again", also when a mail could not be sent; 20 sign-ups and "Send again" together per IP in 15 minutes. The mail does not hold the name somebody signed up with: it would let anybody send their own text to any address through testdesk.
 - Kept from a provider: which one, the subject, and for a new account name and email. No access token. No code, state, token or secret goes into a log.
 - A provider that is not set up has no link and answers 404. Removing its settings is the way back.
 

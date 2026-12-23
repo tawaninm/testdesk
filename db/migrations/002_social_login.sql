@@ -11,9 +11,9 @@ create table oauth_accounts (
   subject     text not null,
   user_id     uuid not null references users(id) on delete cascade,
   created_at  timestamptz not null default now(),
-  primary key (provider, subject)
+  primary key (provider, subject),
+  unique (user_id, provider)                         -- a second person at the same provider never gets in by email
 );
-create index oauth_accounts_user_idx on oauth_accounts (user_id);
 
 -- A login that has gone to the provider and is not back yet. The callback takes the row with DELETE ... RETURNING.
 create table oauth_states (
@@ -32,6 +32,14 @@ create table oauth_attempts (
   at         timestamptz not null default now()
 );
 create index oauth_attempts_ip_at on oauth_attempts (ip, at);
+
+-- Every try to add a member; limits them per person, because the answer tells whether an address has an account
+create table member_attempts (
+  id       bigint generated always as identity primary key,
+  user_id  uuid not null references users(id) on delete cascade,
+  at       timestamptz not null default now()
+);
+create index member_attempts_user_at on member_attempts (user_id, at);
 
 -- Links in verification mails. A link ends after 30 minutes; its row stays for an hour, because the rows are what "Send again" counts.
 create table email_tokens (

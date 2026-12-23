@@ -39,7 +39,7 @@ COLLECTION = "postman/testdesk.postman_collection.json"
 SCREENS = ["login", "verify-email", "projects", "cases", "run", "bugs", "dashboard"]
 TABLES = {
     "001_init.sql": ["users", "sessions", "projects", "members", "test_cases", "runs", "run_cases", "bugs"],
-    "002_social_login.sql": ["oauth_accounts", "oauth_states", "oauth_attempts", "email_tokens"],
+    "002_social_login.sql": ["oauth_accounts", "oauth_states", "oauth_attempts", "member_attempts", "email_tokens"],
 }
 ACS = [*range(1, 11), *range(13, 25)]  # AC11 and AC12 are kept for API tokens and MCP
 API_CALL = re.compile(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`\s]*)`")

@@ -2,7 +2,7 @@
 // notice for an email that is not verified (docs/pages.md: login, verify-email, projects, and "The session ends").
 // The provider is a page of the local server, where anybody can be anybody; so is the mailbox.
 import {
-  api, button, checkEveryWidth, expectAnnounced, expectFieldError, expectNoSidewaysScroll, field, newProject, signup, uniqueEmail,
+  api, button, checkEveryWidth, expectAnnounced, expectFieldError, expectNoSidewaysScroll, field, login, newProject, signup, uniqueEmail,
   PASSWORD, type S,
 } from "../support/e2e.ts";
 import { tokenIn } from "../../server/test/captured-mail.ts";
@@ -450,6 +450,51 @@ describe("the session ends for an account without a password", () => {
       backInThisTab();
       dialog().should("contain.text", `You are logged in as ${other} in the other tab`);
       field("Title").should("have.value", "Typed before the end");
+    });
+  });
+
+  /** A types a case in a project that B is in as well; the session ends, "Not now", and B logs in in the other tab. */
+  function typedByA(test: (b: string, project: S["Project"]) => void) {
+    const [a, b] = [uniqueEmail(), uniqueEmail()];
+    signup("Ben", { email: b });
+    signup("Ann", { email: a });
+    newProject().then((project) => {
+      api("POST", `/projects/${project.id}/members`, { email: b });
+      cy.visit(`/projects/${project.id}/cases/new`);
+      field("Title").type("Typed by Ann");
+      field("Action").type("Open the page");
+      field("Expected result").type("It opens");
+      cy.clearCookies();
+      button("Save").click();
+      dialog().contains("button", "Not now").click();
+      dialog().should("not.exist");
+      login(b);
+      test(b, project);
+    });
+  }
+
+  it("after \"Not now\" the text is not saved in the name of somebody else who logged in meanwhile", () => {
+    typedByA((b, project) => {
+      button("Save").click();
+      dialog().should("contain.text", `You are logged in as ${b} in the other tab`);
+      field("Title").should("have.value", "Typed by Ann");
+      api<{ total: number }>("GET", `/projects/${project.id}/cases`).its("total").should("equal", 0);
+      dialog().within(() => {
+        field("Password").type(PASSWORD, { log: false });
+        button("Log in").click();
+      });
+      dialog().should("not.exist");
+      button("Save").click();
+      cy.location("pathname").should("match", /\/cases\/[0-9a-f-]{36}$/);
+    });
+  });
+
+  it("after \"Not now\" and leaving the page, the app shows who is logged in now", () => {
+    typedByA(() => {
+      cy.contains("header a", "testdesk").click();
+      dialog().contains("button", "Discard").click();
+      cy.location("pathname").should("eq", "/projects");
+      cy.get("header").should("contain.text", "Ben").and("not.contain.text", "Ann");
     });
   });
 

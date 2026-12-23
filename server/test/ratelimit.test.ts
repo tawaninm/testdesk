@@ -153,6 +153,38 @@ describe("sign-up rate limit per IP", () => {
   });
 });
 
+// "Add member" says whether an address has an account and whether it is verified, and names the person. An owner needs that
+// for a team; a stranger with a project of their own could go through a list of addresses with it.
+describe("adding members: 30 tries in 15 minutes for each person", () => {
+  it("the 31st gets 429, in any project and from any IP, whatever the answers before were; others are not held up", async () => {
+    const owner = await signup("Owner");
+    const [a, b] = [await newProject(owner.client), await newProject(owner.client)];
+    const known = await signup("Known");
+    const add = (id: string, email: string, ip = "198.51.100.1") => owner.client.post(`/projects/${id}/members`, { email }, { "X-Forwarded-For": ip });
+    ok(await add(a.id, known.email), 201);
+    ok(await add(a.id, known.email), 409);
+    const answers = await Promise.all(Array.from({ length: 35 }, () => add(b.id, uniqueEmail())));
+    expect(answers.filter((r) => r.status === 404)).toHaveLength(28);
+    const refused = await add(a.id, known.email, "198.51.100.2");
+    expectError(refused, 429, "rate_limited");
+    expect(retryAfter(refused)).toBeLessThanOrEqual(WINDOW_SECONDS);
+
+    const other = await signup("Other owner");
+    ok(await other.client.post(`/projects/${(await newProject(other.client)).id}/members`, { email: known.email }), 201);
+    await pool.query("update member_attempts set at = at - interval '15 minutes' where user_id = $1", [owner.user.id]);
+    ok(await add(b.id, known.email), 201);
+  });
+
+  it("a member who may not add anybody does not learn more by trying, and is not counted", async () => {
+    const owner = await signup("Owner");
+    const member = await signup("Member");
+    const p = await newProject(owner.client);
+    ok(await owner.client.post(`/projects/${p.id}/members`, { email: member.email }), 201);
+    expectError(await member.client.post(`/projects/${p.id}/members`, { email: owner.email }), 403, "forbidden");
+    expect((await pool.query("select 1 from member_attempts where user_id = $1", [member.user.id])).rows).toHaveLength(0);
+  });
+});
+
 // Every start writes a row and every callback asks the provider, so both count. The browser opens these addresses itself:
 // the answer is the login page with a message, not a 429 as JSON.
 describe("Google and GitHub logins per IP: 40 starts and callbacks in 15 minutes", () => {
