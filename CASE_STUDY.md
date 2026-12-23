@@ -46,12 +46,13 @@ It was also my first project with Vue and Cypress.
 
 A separate agent, which had not built the app, did the UX audit. Its report is in [docs/ux-audit.md](docs/ux-audit.md) as it was written, with what became of each finding.
 
-## Results on 23 December 2026
+## Results on 24 December 2026
 
-- 353 unit and API tests, 194 Cypress tests and a Postman collection of 54 requests with 78 checks pass in CI, on PostgreSQL 18.
+- 550 unit and API tests, 228 Cypress tests, 11 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
 - The same Postman collection passes against the live app.
 - Lighthouse on the login page: performance 99 on mobile and 100 on desktop, accessibility 100.
-- The UX audit and two code reviews found 25 critical and major defects. All were fixed, each after a failing test.
+- The UX audit and two code reviews of the first version found 25 critical and major defects. All were fixed, each after a failing test.
+- Login and API tokens got their own security reviews. What they found that mattered was fixed the same way.
 
 ## What the tests did not catch
 
@@ -61,6 +62,8 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 
 - **Text could be saved in the name of somebody else.** After "Your session ended", a second person could log in in another tab, and Save on the first tab went through as them. A security review found it; now nothing is written until the same person is back.
 - **A token came back to life.** Removing an owner stopped their tokens, and adding the person again months later would have started them again. Now removal revokes them.
+- **A token could be born too late.** A request allowed just before an account was taken back by its real owner saved a working token just after. A test now lets each of these things happen in that gap.
+- **A table nobody could read.** At one width the names of tokens stood one letter to a line. No test measured it; a screenshot showed it.
 
 ## Limits
 
