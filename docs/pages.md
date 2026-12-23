@@ -72,7 +72,8 @@ Route: `/projects/{projectId}/bugs`, `/projects/{projectId}/bugs/new`, `/project
 - One Idempotency-Key per form, also when trying again. If the API answers 200 (it had the report, the answer was lost), text changed since then is saved with a PATCH, so nothing typed is lost and there is one bug.
 - 409 `not_failed`: "This result is no longer failed", the text stays.
 - Detail: the same fields with "Save", and "Next step" with a button per allowed move, taken from the API's `allowedTransitions`: Start work (in_progress), Mark fixed, Verify (verified), Close, Reopen. A move does not touch unsaved text. 409 on a move: "Already fixed" with the status as it is now. Focus goes to the next button, or to the status when there is none.
-- Leaving with unsaved text asks first. "Delete" (soft, confirm dialog that names the bug).
+- Save sends only the fields changed here (test cases too), so two people editing different fields both keep their work; afterwards the form shows the bug as it is now. The fields stay open during a request, and what is typed meanwhile is kept.
+- Leaving with unsaved text asks first. "Delete" (soft, confirm dialog that names the bug). Deleting what somebody else deleted first counts as deleted.
 States: empty, loading, error, saving, invalid transition (message from API), duplicate submit (second click returns the same bug, no second row).
 API: `GET /api/projects/{projectId}/bugs`, `POST /api/projects/{projectId}/bugs`, `GET /api/projects/{projectId}/bugs/{bugId}`, `PATCH /api/projects/{projectId}/bugs/{bugId}`, `POST /api/projects/{projectId}/bugs/{bugId}/transition`, `DELETE /api/projects/{projectId}/bugs/{bugId}`.
 

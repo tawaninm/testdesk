@@ -1,6 +1,5 @@
 import type {
   Bug,
-  BugInput,
   BugPatch,
   BugStatus,
   BugStatusFilter,
@@ -145,7 +144,7 @@ export function prefillFromRunCase(rc: RunCase): Omit<BugFormValues, "severity">
 export function validateBugForm(values: BugFormValues): {
   valid: boolean;
   errors: BugFieldErrors;
-  cleaned: Omit<BugInput, "runCaseId">;
+  cleaned: BugFormValues;
 } {
   const errors: BugFieldErrors = {};
 
@@ -217,10 +216,10 @@ export function mapServerBugFieldErrors(fields: Record<string, string>): {
   return { errors, mapped };
 }
 
-/** Builds a minimal PATCH when an idempotent POST returns 200 with older text. */
+/** Only the fields that differ, so a save never puts old text over what somebody else wrote. */
 export function diffBugPatch(
-  desired: Omit<BugInput, "runCaseId">,
-  existing: Bug,
+  desired: BugFormValues,
+  existing: BugFormValues,
 ): BugPatch | null {
   const patch: BugPatch = {};
   if (desired.title !== existing.title) patch.title = desired.title;

@@ -6,6 +6,7 @@ import BugFields from "../bugs/BugFields.vue";
 import {
   BUG_STATUS_LABEL,
   bugToFormValues,
+  diffBugPatch,
   emptyBugForm,
   mapServerBugFieldErrors,
   serializeBugForm,
@@ -51,7 +52,8 @@ const bugStatus = ref<BugStatus>("open");
 const allowedTransitions = ref<BugStatus[]>([]);
 
 const formValues = ref<BugFormValues>(emptyBugForm());
-const baselineSnapshot = ref(serializeBugForm(emptyBugForm()));
+/** The text as this page last got it from the API or sent it: what is typed is compared with this. */
+const baselineValues = ref<BugFormValues>(emptyBugForm());
 const fieldErrors = ref<BugFieldErrors>({});
 
 const statusAlert = ref("");
@@ -78,7 +80,7 @@ let left = false;
 const isDirty = computed(
   () =>
     pageStatus.value === "ready" &&
-    serializeBugForm(formValues.value) !== baselineSnapshot.value,
+    serializeBugForm(formValues.value) !== serializeBugForm(baselineValues.value),
 );
 
 const pageTitle = computed(() => {
@@ -105,7 +107,7 @@ const {
 } = useUnsavedGuard({
   isDirty,
   onDiscard: () => {
-    baselineSnapshot.value = serializeBugForm(formValues.value);
+    baselineValues.value = { ...formValues.value };
   },
   isSameTarget: (to, from) =>
     to.name === from.name &&
@@ -143,7 +145,7 @@ function applyLoadedBug(bug: Bug): void {
   bugStatus.value = bug.status;
   allowedTransitions.value = bug.allowedTransitions;
   formValues.value = bugToFormValues(bug);
-  baselineSnapshot.value = serializeBugForm(formValues.value);
+  baselineValues.value = bugToFormValues(bug);
   fieldErrors.value = {};
   statusAlert.value = "";
   saveAlert.value = "";
@@ -152,6 +154,8 @@ function applyLoadedBug(bug: Bug): void {
 }
 
 function applyStatusOnly(bug: Bug): void {
+  // A save and a move can answer in any order: the older answer does not count.
+  if (loadedBug.value && bug.updatedAt < loadedBug.value.updatedAt) return;
   bugStatus.value = bug.status;
   allowedTransitions.value = bug.allowedTransitions;
   if (loadedBug.value) {
@@ -236,31 +240,24 @@ async function handleSave(event: Event): Promise<void> {
 
   saveInFlight = true;
   saving.value = true;
-  const sentSnapshot = serializeBugForm(formValues.value);
+  const sent = { ...formValues.value };
 
   try {
-    const saved = await api.updateBug(pid, bid, cleaned);
+    const patch = diffBugPatch(cleaned, baselineValues.value);
+    const saved = patch ? await api.updateBug(pid, bid, patch) : await api.getBug(pid, bid);
+    toast.announce("Saved");
     if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
 
-    if (loadedBug.value) {
-      loadedBug.value = {
-        ...saved,
-        status: bugStatus.value,
-        allowedTransitions: allowedTransitions.value,
-      };
-    } else {
-      loadedBug.value = saved;
-    }
+    applyStatusOnly(saved);
+    if (loadedBug.value) loadedBug.value = { ...loadedBug.value, title: saved.title };
 
     // Never overwrite text typed while the save was in flight; keep it marked unsaved.
-    if (serializeBugForm(formValues.value) === sentSnapshot) {
+    if (serializeBugForm(formValues.value) === serializeBugForm(sent)) {
       formValues.value = bugToFormValues(saved);
-      baselineSnapshot.value = serializeBugForm(formValues.value);
+      baselineValues.value = bugToFormValues(saved);
     } else {
-      baselineSnapshot.value = sentSnapshot;
+      baselineValues.value = sent;
     }
-
-    toast.announce("Saved");
   } catch (err) {
     if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
     if (err instanceof ApiError) {
@@ -374,11 +371,14 @@ async function handleConfirmDelete(): Promise<void> {
   deleteError.value = "";
 
   try {
-    await api.deleteBug(pid, target.id);
+    await api.deleteBug(pid, target.id).catch((err: unknown) => {
+      // Somebody else deleted it first: that is what was asked for.
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+    });
     if (token !== loadToken || left || projectId.value !== pid || bugId.value !== target.id) return;
 
     deleteDialogOpen.value = false;
-    baselineSnapshot.value = serializeBugForm(formValues.value);
+    baselineValues.value = { ...formValues.value };
     allowNextNavigation();
     toast.announce(`Deleted ${target.key}: ${target.title}`);
     await router.push(bugsListPath.value);

@@ -13,6 +13,7 @@ import {
   type Priority,
   type Step,
   type TestCase,
+  type TestCasePatch,
 } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
@@ -111,6 +112,8 @@ let pendingDiscardResolve: ((discard: boolean) => void) | null = null;
 let allowLeaveOnce = false;
 
 const baselineSnapshot = ref("");
+/** The case as this form last got it or sent it. Only what differs is sent, so a save never puts old text over somebody else's. */
+let baselineCase: TestCasePatch = {};
 
 function serializeFormState(): string {
   return JSON.stringify({
@@ -187,6 +190,7 @@ function applyLoadedCaseState(tc: TestCase, preserveStepUids = false): void {
   status.value = "ready";
   loadError.value = null;
   baselineSnapshot.value = serializeFormState();
+  baselineCase = tc;
 }
 
 let loadToken = 0;
@@ -442,6 +446,15 @@ function applyServerFieldErrors(fields: Record<string, string>): boolean {
   return mapped;
 }
 
+function saveChanges(pid: string, cid: string, now: Required<TestCasePatch>): Promise<TestCase> {
+  const patch = Object.fromEntries(
+    Object.entries(now).filter(
+      ([name, value]) => JSON.stringify(value) !== JSON.stringify(baselineCase[name as keyof TestCasePatch]),
+    ),
+  ) as TestCasePatch;
+  return Object.keys(patch).length > 0 ? api.updateCase(pid, cid, patch) : api.getCase(pid, cid);
+}
+
 async function handleSave(event: Event): Promise<void> {
   if (saveInFlight || !projectId.value) return;
   const form = event.currentTarget;
@@ -467,7 +480,7 @@ async function handleSave(event: Event): Promise<void> {
     const sent = serializeFormState();
     const saved = wasNew
       ? await api.createCase(projectId.value, payload)
-      : await api.updateCase(projectId.value, caseId.value!, payload);
+      : await saveChanges(projectId.value, caseId.value!, payload);
 
     toast.announce("Saved");
     if (left) return;
@@ -478,6 +491,7 @@ async function handleSave(event: Event): Promise<void> {
     } else {
       loadedCase.value = saved;
       baselineSnapshot.value = sent;
+      baselineCase = payload;
     }
 
     if (wasNew) {
@@ -536,7 +550,10 @@ async function handleConfirmDelete(): Promise<void> {
   deleteError.value = "";
   const target = loadedCase.value;
   try {
-    await api.deleteCase(projectId.value, target.id);
+    await api.deleteCase(projectId.value, target.id).catch((err: unknown) => {
+      // Somebody else deleted it first: that is what was asked for.
+      if (!(err instanceof ApiError && err.status === 404)) throw err;
+    });
     deleteDialogOpen.value = false;
     allowLeaveOnce = true;
     baselineSnapshot.value = serializeFormState();

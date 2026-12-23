@@ -47,11 +47,6 @@ export interface ListBugsParams {
   page?: number;
 }
 
-export interface CreateBugResult {
-  bug: Bug;
-  created: boolean;
-}
-
 export interface ListCasesParams {
   q?: string;
   tag?: string;
@@ -120,11 +115,11 @@ function isErrorBody(value: unknown): value is ErrorBody {
   return typeof rec.code === "string" && typeof rec.message === "string";
 }
 
-async function apiRequestWithStatus<T>(
+export async function apiRequest<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   options: RequestOptions = {},
-): Promise<{ data: T; status: number }> {
+): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...options.headers,
@@ -153,7 +148,7 @@ async function apiRequestWithStatus<T>(
   }
 
   if (response.status === 204) {
-    return { data: undefined as T, status: 204 };
+    return undefined as T;
   }
 
   const text = await response.text();
@@ -200,16 +195,7 @@ async function apiRequestWithStatus<T>(
     throw error;
   }
 
-  return { data: parsed as T, status: response.status };
-}
-
-export async function apiRequest<T>(
-  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
-  path: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  const { data } = await apiRequestWithStatus<T>(method, path, options);
-  return data;
+  return parsed as T;
 }
 
 export function formatRateLimitMessage(retryAfterSeconds: number | null): string {
@@ -356,20 +342,12 @@ export const api = {
     const base = `/projects/${encodeURIComponent(projectId)}/bugs`;
     return apiRequest<ListBugsResponse>("GET", query ? `${base}?${query}` : base);
   },
-  async createBug(
-    projectId: string,
-    input: BugInput,
-    idempotencyKey: string,
-  ): Promise<CreateBugResult> {
-    const { data, status } = await apiRequestWithStatus<Bug>(
-      "POST",
-      `/projects/${encodeURIComponent(projectId)}/bugs`,
-      {
-        body: input,
-        headers: { "Idempotency-Key": idempotencyKey },
-      },
-    );
-    return { bug: data, created: status === 201 };
+  /** The same key twice gives the bug that is already there, with the text it was first sent with. */
+  createBug(projectId: string, input: BugInput, idempotencyKey: string): Promise<Bug> {
+    return apiRequest<Bug>("POST", `/projects/${encodeURIComponent(projectId)}/bugs`, {
+      body: input,
+      headers: { "Idempotency-Key": idempotencyKey },
+    });
   },
   getBug(projectId: string, bugId: string): Promise<Bug> {
     return apiRequest<Bug>(

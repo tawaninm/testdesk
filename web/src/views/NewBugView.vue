@@ -242,22 +242,24 @@ async function handleSubmit(event: Event): Promise<void> {
       ...(linkedRunCaseId.value ? { runCaseId: linkedRunCaseId.value } : {}),
     };
 
-    const { bug, created } = await api.createBug(pid, payload, idempotencyKey);
-    if (left || token !== formToken || projectId.value !== pid) return;
-
-    // 200 means the API already had this report from an earlier attempt whose answer was lost;
-    // save any newer text before moving on so nothing typed is lost.
-    if (!created) {
-      const patch = diffBugPatch(cleaned, bug);
-      if (patch) {
-        await api.updateBug(pid, bug.id, patch);
-        if (left || token !== formToken || projectId.value !== pid) return;
-      }
+    const bug = await api.createBug(pid, payload, idempotencyKey);
+    if (left || token !== formToken || projectId.value !== pid) {
+      toast.announce("Bug created");
+      return;
     }
+
+    // The API can have older text: from an earlier attempt whose answer was lost, or because
+    // the fields stay open during the request. Save what the form says now before moving on.
+    const now = validateBugForm(formValues.value);
+    const patch = diffBugPatch(now.valid ? now.cleaned : cleaned, bug);
+    if (patch) {
+      await api.updateBug(pid, bug.id, patch);
+    }
+    toast.announce("Bug created");
+    if (left || token !== formToken || projectId.value !== pid) return;
 
     baselineValues.value = { ...formValues.value };
     allowNextNavigation();
-    toast.announce("Bug created");
     await router.replace({
       name: "project-bug-detail",
       params: { projectId: pid, bugId: bug.id },
