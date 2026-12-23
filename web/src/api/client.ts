@@ -2,6 +2,9 @@ import type { components, operations } from "../../../shared/api.ts";
 
 export type User = components["schemas"]["User"];
 export type SignupInput = components["schemas"]["SignupInput"];
+export type LoginProvider = components["schemas"]["LoginProvider"];
+export type LoginProvidersResponse =
+  operations["listLoginProviders"]["responses"]["200"]["content"]["application/json"];
 export type LoginInput = components["schemas"]["LoginInput"];
 export type Project = components["schemas"]["Project"];
 export type ProjectInput = components["schemas"]["ProjectInput"];
@@ -235,6 +238,15 @@ export const api = {
   },
   logout(): Promise<void> {
     return apiRequest<void>("POST", "/auth/logout", { skipAuthRedirect: true });
+  },
+  loginProviders(): Promise<LoginProvidersResponse> {
+    return apiRequest<LoginProvidersResponse>("GET", "/auth/providers", { skipAuthRedirect: true });
+  },
+  verifyEmail(token: string): Promise<User> {
+    return apiRequest<User>("POST", "/auth/verify-email", { body: { token }, skipAuthRedirect: true });
+  },
+  resendVerification(): Promise<void> {
+    return apiRequest<void>("POST", "/auth/verify-email/resend");
   },
   listProjects(): Promise<ProjectSummary[]> {
     return apiRequest<ProjectSummary[]>("GET", "/projects");

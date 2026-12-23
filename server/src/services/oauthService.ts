@@ -149,7 +149,9 @@ function sanitizeNext(rawNext: unknown, origin: string): string {
     return "/";
   }
 
-  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  // A mail link carries its token in the hash; it must not reach the database or the address of the provider's answer
+  const isMailLink = /^\/verify-email\/?$/.test(normalizedPath);
+  return `${parsed.pathname}${parsed.search}${isMailLink ? "" : parsed.hash}`;
 }
 
 export async function startOAuthLogin(
