@@ -27,9 +27,10 @@ const props = defineProps<{
 const beside = computed(() => props.columns.filter((c) => !c.place));
 const tracks = computed(() => beside.value.map((c) => (c.narrow ? "max-content" : "minmax(0, 1fr)")).join(" "));
 
-function gridColumn(col: DataTableColumn<T>): number {
-  if (col.place) return col.place === "before" ? 1 : 2;
-  return 3 + beside.value.indexOf(col);
+function gridColumn(col: DataTableColumn<T>): string | number {
+  if (col.place === "before") return "var(--before-col, 1)";
+  if (col.place === "stop") return 2;
+  return `calc(var(--beside-start, 3) + ${beside.value.indexOf(col)})`;
 }
 
 function cellClass(col: DataTableColumn<T>): Record<string, boolean> {
@@ -227,6 +228,22 @@ tbody tr::after {
     top: 50%;
     left: 0;
     transform: translateY(-50%);
+  }
+}
+</style>
+
+<style>
+/* When the shell line turns to the left edge, there is no room left of the line for a "before" column */
+@media (min-width: 768px) {
+  .app-shell.is-turned .data-table:has(.is-before) {
+    --before-col: 3;
+    --beside-start: 4;
+    grid-template-columns: calc(var(--spine) - var(--reach)) calc(2 * var(--reach)) max-content var(--tracks);
+  }
+
+  .app-shell.is-turned .data-table:has(.is-before) .is-before {
+    padding-right: var(--space-6);
+    text-align: left;
   }
 }
 </style>

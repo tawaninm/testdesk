@@ -1,0 +1,653 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { api, ApiError, type Bug, type BugStatus } from "../api/client.ts";
+import BugFields from "../bugs/BugFields.vue";
+import {
+  BUG_STATUS_LABEL,
+  bugToFormValues,
+  emptyBugForm,
+  mapServerBugFieldErrors,
+  serializeBugForm,
+  TRANSITION_LABEL,
+  validateBugForm,
+  type BugFieldErrors,
+  type BugFieldName,
+  type BugFormValues,
+} from "../bugs/bugs.ts";
+import { useUnsavedGuard } from "../bugs/useUnsavedGuard.ts";
+import AppDialog from "../components/AppDialog.vue";
+import AsyncState from "../components/AsyncState.vue";
+import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
+import PageHeader from "../components/PageHeader.vue";
+import { useProjectsStore } from "../stores/projects.ts";
+import { useToastStore } from "../stores/toast.ts";
+
+type PageStatus = "loading" | "ready" | "not_found" | "error";
+
+const route = useRoute();
+const router = useRouter();
+const projectsStore = useProjectsStore();
+const toast = useToastStore();
+
+const projectId = computed(() => {
+  if (projectsStore.currentProject?.id) return projectsStore.currentProject.id;
+  return typeof route.params.projectId === "string" ? route.params.projectId : "";
+});
+
+const bugId = computed(() =>
+  typeof route.params.bugId === "string" ? route.params.bugId : "",
+);
+
+const bugsListPath = computed(
+  () => `/projects/${encodeURIComponent(projectId.value)}/bugs`,
+);
+
+const pageStatus = ref<PageStatus>("loading");
+const loadError = ref<string | null>(null);
+const loadedBug = ref<Bug | null>(null);
+
+const bugStatus = ref<BugStatus>("open");
+const allowedTransitions = ref<BugStatus[]>([]);
+
+const formValues = ref<BugFormValues>(emptyBugForm());
+const baselineSnapshot = ref(serializeBugForm(emptyBugForm()));
+const fieldErrors = ref<BugFieldErrors>({});
+
+const statusAlert = ref("");
+const saveAlert = ref("");
+const saveAlertRef = ref<HTMLElement | null>(null);
+
+const statusRef = ref<HTMLElement | null>(null);
+const nextStepGroupRef = ref<HTMLElement | null>(null);
+
+const saving = ref(false);
+const transitioning = ref(false);
+let saveInFlight = false;
+let transitionInFlight = false;
+
+const deleteDialogOpen = ref(false);
+const deleting = ref(false);
+const deleteError = ref("");
+const deleteCancelRef = ref<HTMLButtonElement | null>(null);
+let deleteInFlight = false;
+
+let loadToken = 0;
+let left = false;
+
+const isDirty = computed(
+  () =>
+    pageStatus.value === "ready" &&
+    serializeBugForm(formValues.value) !== baselineSnapshot.value,
+);
+
+const pageTitle = computed(() => {
+  if (pageStatus.value === "not_found") return "Bug not found";
+  return loadedBug.value?.key ?? "Bug";
+});
+
+watch(
+  pageTitle,
+  (heading) => {
+    document.title = `${heading} | testdesk`;
+  },
+  { immediate: true },
+);
+
+const {
+  discardDialogOpen,
+  keepEditingRef,
+  focusKeepEditing,
+  handleKeepEditing,
+  handleConfirmDiscard,
+  allowNextNavigation,
+  resetAllowLeave,
+} = useUnsavedGuard({
+  isDirty,
+  onDiscard: () => {
+    baselineSnapshot.value = serializeBugForm(formValues.value);
+  },
+  isSameTarget: (to, from) =>
+    to.name === from.name &&
+    to.params.projectId === from.params.projectId &&
+    to.params.bugId === from.params.bugId,
+});
+
+function handleFieldTouch(field: BugFieldName): void {
+  if (fieldErrors.value[field]) {
+    const next = { ...fieldErrors.value };
+    delete next[field];
+    fieldErrors.value = next;
+  }
+}
+
+async function announceRegion(
+  target: typeof statusAlert,
+  message: string,
+  scrollTarget?: HTMLElement | null,
+): Promise<void> {
+  if (target.value === message) {
+    target.value = "";
+    await nextTick();
+    if (left) return;
+  }
+  target.value = message;
+  await nextTick();
+  if (!left && scrollTarget) {
+    scrollTarget.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function applyLoadedBug(bug: Bug): void {
+  loadedBug.value = bug;
+  bugStatus.value = bug.status;
+  allowedTransitions.value = bug.allowedTransitions;
+  formValues.value = bugToFormValues(bug);
+  baselineSnapshot.value = serializeBugForm(formValues.value);
+  fieldErrors.value = {};
+  statusAlert.value = "";
+  saveAlert.value = "";
+  loadError.value = null;
+  pageStatus.value = "ready";
+}
+
+function applyStatusOnly(bug: Bug): void {
+  bugStatus.value = bug.status;
+  allowedTransitions.value = bug.allowedTransitions;
+  if (loadedBug.value) {
+    loadedBug.value = {
+      ...loadedBug.value,
+      status: bug.status,
+      allowedTransitions: bug.allowedTransitions,
+      updatedAt: bug.updatedAt,
+    };
+  }
+}
+
+function focusAfterTransition(): void {
+  const firstBtn = nextStepGroupRef.value?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+  if (firstBtn) {
+    firstBtn.focus();
+  } else {
+    statusRef.value?.focus();
+  }
+}
+
+async function loadBug(): Promise<void> {
+  const pid = projectId.value;
+  const bid = bugId.value;
+  if (!pid || !bid) return;
+
+  const token = ++loadToken;
+  pageStatus.value = "loading";
+  loadError.value = null;
+  loadedBug.value = null;
+  fieldErrors.value = {};
+  statusAlert.value = "";
+  saveAlert.value = "";
+  deleteDialogOpen.value = false;
+  deleteError.value = "";
+  saving.value = false;
+  saveInFlight = false;
+  transitioning.value = false;
+  transitionInFlight = false;
+  deleting.value = false;
+  deleteInFlight = false;
+  resetAllowLeave();
+
+  try {
+    const bug = await api.getBug(pid, bid);
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+    applyLoadedBug(bug);
+  } catch (err) {
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+    if (err instanceof ApiError && err.status === 401) return;
+    if (err instanceof ApiError && err.status === 404) {
+      pageStatus.value = "not_found";
+      return;
+    }
+    pageStatus.value = "error";
+    loadError.value = "Could not load this bug. Please try again.";
+  }
+}
+
+watch(
+  [projectId, bugId],
+  () => {
+    void loadBug();
+  },
+  { immediate: true },
+);
+
+async function handleSave(event: Event): Promise<void> {
+  if (saveInFlight || !projectId.value || !bugId.value) return;
+  const form = event.currentTarget;
+  const pid = projectId.value;
+  const bid = bugId.value;
+  const token = loadToken;
+
+  saveAlert.value = "";
+  const { valid, errors, cleaned } = validateBugForm(formValues.value);
+  if (!valid) {
+    fieldErrors.value = errors;
+    return focusFirstInvalid(form);
+  }
+  fieldErrors.value = {};
+
+  saveInFlight = true;
+  saving.value = true;
+  const sentSnapshot = serializeBugForm(formValues.value);
+
+  try {
+    const saved = await api.updateBug(pid, bid, cleaned);
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+
+    if (loadedBug.value) {
+      loadedBug.value = {
+        ...saved,
+        status: bugStatus.value,
+        allowedTransitions: allowedTransitions.value,
+      };
+    } else {
+      loadedBug.value = saved;
+    }
+
+    // Never overwrite text typed while the save was in flight; keep it marked unsaved.
+    if (serializeBugForm(formValues.value) === sentSnapshot) {
+      formValues.value = bugToFormValues(saved);
+      baselineSnapshot.value = serializeBugForm(formValues.value);
+    } else {
+      baselineSnapshot.value = sentSnapshot;
+    }
+
+    toast.announce("Saved");
+  } catch (err) {
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+    if (err instanceof ApiError) {
+      if (err.status === 401) return;
+      if (err.status === 400 && Object.keys(err.fields).length > 0) {
+        const { errors: serverErrors, mapped } = mapServerBugFieldErrors(err.fields);
+        if (mapped) {
+          fieldErrors.value = serverErrors;
+          void focusFirstInvalid(form);
+          return;
+        }
+      }
+      if (err.status === 404) {
+        void announceRegion(saveAlert, "This bug no longer exists.", saveAlertRef.value);
+        return;
+      }
+    }
+    void announceRegion(saveAlert, "Could not save bug. Please try again.", saveAlertRef.value);
+  } finally {
+    if (token === loadToken && !left) {
+      saveInFlight = false;
+      saving.value = false;
+    }
+  }
+}
+
+async function handleTransition(to: BugStatus): Promise<void> {
+  if (transitionInFlight || !projectId.value || !bugId.value) return;
+  const pid = projectId.value;
+  const bid = bugId.value;
+  const token = loadToken;
+
+  transitionInFlight = true;
+  transitioning.value = true;
+  statusAlert.value = "";
+
+  let shouldRefocus = false;
+
+  try {
+    const moved = await api.transitionBug(pid, bid, to);
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+
+    applyStatusOnly(moved);
+    toast.announce(`Moved to ${BUG_STATUS_LABEL[moved.status]}`);
+    shouldRefocus = true;
+  } catch (err) {
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+    if (err instanceof ApiError) {
+      if (err.status === 401) return;
+      if (err.status === 404) {
+        pageStatus.value = "not_found";
+        return;
+      }
+      if (err.status === 409 && err.code === "invalid_transition") {
+        try {
+          const latest = await api.getBug(pid, bid);
+          if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+          applyStatusOnly(latest);
+          void announceRegion(statusAlert, `Already ${BUG_STATUS_LABEL[latest.status]}`);
+          shouldRefocus = true;
+        } catch (reloadErr) {
+          if (token !== loadToken || left || projectId.value !== pid || bugId.value !== bid) return;
+          if (reloadErr instanceof ApiError && reloadErr.status === 401) return;
+          if (reloadErr instanceof ApiError && reloadErr.status === 404) {
+            pageStatus.value = "not_found";
+            return;
+          }
+          void announceRegion(statusAlert, "Could not reload bug status. Please try again.");
+        }
+        return;
+      }
+    }
+    void announceRegion(statusAlert, "Could not update status. Please try again.");
+  } finally {
+    if (token === loadToken && !left) {
+      transitionInFlight = false;
+      transitioning.value = false;
+    }
+  }
+
+  if (shouldRefocus && token === loadToken && !left) {
+    await nextTick();
+    if (token === loadToken && !left) {
+      focusAfterTransition();
+    }
+  }
+}
+
+function openDeleteDialog(): void {
+  deleteError.value = "";
+  deleteDialogOpen.value = true;
+}
+
+function closeDeleteDialog(): void {
+  if (deleting.value) return;
+  deleteDialogOpen.value = false;
+}
+
+function focusDeleteCancel(): void {
+  deleteCancelRef.value?.focus();
+}
+
+async function handleConfirmDelete(): Promise<void> {
+  if (deleteInFlight || !projectId.value || !loadedBug.value) return;
+  const pid = projectId.value;
+  const target = loadedBug.value;
+  const token = loadToken;
+
+  deleteInFlight = true;
+  deleting.value = true;
+  deleteError.value = "";
+
+  try {
+    await api.deleteBug(pid, target.id);
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== target.id) return;
+
+    deleteDialogOpen.value = false;
+    baselineSnapshot.value = serializeBugForm(formValues.value);
+    allowNextNavigation();
+    toast.announce(`Deleted ${target.key}: ${target.title}`);
+    await router.push(bugsListPath.value);
+  } catch (err) {
+    if (token !== loadToken || left || projectId.value !== pid || bugId.value !== target.id) return;
+    if (err instanceof ApiError && err.status === 401) return;
+    deleteError.value = "Could not delete bug. Please try again.";
+  } finally {
+    if (token === loadToken && !left) {
+      deleteInFlight = false;
+      deleting.value = false;
+    }
+  }
+}
+
+onBeforeUnmount(() => {
+  left = true;
+});
+</script>
+
+<template>
+  <PageHeader :title="pageTitle" />
+
+  <div class="page-body">
+    <div v-if="pageStatus === 'not_found'" class="not-found">
+      <p class="stop-line" data-stop>This bug does not exist or has been deleted.</p>
+      <RouterLink :to="bugsListPath" class="btn">Back to bugs</RouterLink>
+    </div>
+
+    <AsyncState
+      v-else-if="pageStatus === 'loading' || pageStatus === 'error'"
+      :loading="pageStatus === 'loading'"
+      :error="loadError"
+      :empty="false"
+      @retry="loadBug"
+    />
+
+    <div v-else class="bug-detail">
+      <section class="status-panel" aria-label="Bug status">
+        <div class="status-bar">
+          <div class="status-current stop-line" data-stop>
+            <span class="status-label muted">Status</span>
+            <span
+              ref="statusRef"
+              tabindex="-1"
+              class="bug-status"
+              data-status
+            >{{ BUG_STATUS_LABEL[bugStatus] }}</span>
+          </div>
+
+          <div
+            v-if="allowedTransitions.length > 0"
+            ref="nextStepGroupRef"
+            class="next-step-group"
+            role="group"
+            aria-label="Next step"
+          >
+            <button
+              v-for="target in allowedTransitions"
+              :key="target"
+              type="button"
+              class="btn"
+              :class="{ 'btn-primary': target === allowedTransitions[0] }"
+              :disabled="transitioning"
+              @click="handleTransition(target)"
+            >
+              {{ TRANSITION_LABEL[target] }}
+            </button>
+          </div>
+        </div>
+
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="statusAlert" class="alert plate">{{ statusAlert }}</p>
+        </div>
+
+        <p v-if="loadedBug?.caseTitle" class="linked-case wrap-anywhere">
+          <span class="muted">Linked case: </span>{{ loadedBug.caseTitle }}
+        </p>
+      </section>
+
+      <form novalidate class="bug-form" @submit.prevent="handleSave">
+        <BugFields
+          v-model="formValues"
+          :errors="fieldErrors"
+          id-prefix="bug-edit"
+          @touch="handleFieldTouch"
+        />
+
+        <div ref="saveAlertRef" class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="saveAlert" class="alert plate">{{ saveAlert }}</p>
+        </div>
+
+        <div class="editor-actions">
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{ saving ? "Saving" : "Save" }}
+          </button>
+
+          <button
+            type="button"
+            class="btn"
+            :disabled="saving || deleting"
+            @click="openDeleteDialog"
+          >
+            Delete
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <AppDialog
+      :open="discardDialogOpen"
+      title="Discard your changes?"
+      @opened="focusKeepEditing"
+      @close="handleKeepEditing"
+    >
+      <div class="dialog-content">
+        <p>You have unsaved changes to this bug report. Leaving now will discard them.</p>
+        <div class="dialog-actions">
+          <button
+            ref="keepEditingRef"
+            type="button"
+            class="btn btn-primary"
+            @click="handleKeepEditing"
+          >
+            Keep editing
+          </button>
+          <button type="button" class="btn" @click="handleConfirmDiscard">
+            Discard
+          </button>
+        </div>
+      </div>
+    </AppDialog>
+
+    <AppDialog
+      :open="deleteDialogOpen"
+      title="Delete bug?"
+      @opened="focusDeleteCancel"
+      @close="closeDeleteDialog"
+    >
+      <div class="dialog-content">
+        <div class="alert-region" aria-live="polite" aria-atomic="true">
+          <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
+        </div>
+        <p class="wrap-anywhere">
+          Delete "{{ loadedBug?.title }}" ({{ loadedBug?.key }})?
+        </p>
+        <div class="dialog-actions">
+          <button
+            ref="deleteCancelRef"
+            type="button"
+            class="btn"
+            :disabled="deleting"
+            @click="closeDeleteDialog"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="deleting"
+            @click="handleConfirmDelete"
+          >
+            {{ deleting ? "Deleting" : "Delete" }}
+          </button>
+        </div>
+      </div>
+    </AppDialog>
+  </div>
+</template>
+
+<style scoped>
+.not-found {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.bug-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 800px;
+}
+
+.status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 2px solid var(--color-text);
+}
+
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+
+.status-current {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.status-label {
+  font-size: var(--font-size-xs);
+}
+
+.bug-status {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--font-line-height-snug);
+}
+
+.bug-status:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.next-step-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.linked-case {
+  font-size: var(--font-size-sm);
+}
+
+.bug-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.bug-form .alert-region:not(:has(p)) {
+  margin-bottom: calc(-1 * var(--space-5));
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--color-text);
+}
+
+@media (width < 768px) {
+  .status-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .next-step-group {
+    width: 100%;
+  }
+
+  .next-step-group .btn {
+    flex: 1 1 auto;
+  }
+
+  .editor-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+</style>

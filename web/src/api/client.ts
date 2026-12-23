@@ -28,6 +28,29 @@ export type CreateRunInput =
   operations["createRun"]["requestBody"]["content"]["application/json"];
 export type SetResultInput =
   operations["setResult"]["requestBody"]["content"]["application/json"];
+export type Severity = components["schemas"]["Severity"];
+export type BugStatus = components["schemas"]["BugStatus"];
+export type BugStatusFilter = NonNullable<
+  NonNullable<operations["listBugs"]["parameters"]["query"]>["status"]
+>;
+export type Bug = components["schemas"]["Bug"];
+export type BugInput = components["schemas"]["BugInput"];
+export type BugPatch = components["schemas"]["BugPatch"];
+export type ListBugsResponse =
+  operations["listBugs"]["responses"]["200"]["content"]["application/json"];
+export type TransitionBugInput =
+  operations["transitionBug"]["requestBody"]["content"]["application/json"];
+
+export interface ListBugsParams {
+  status?: BugStatusFilter;
+  severity?: Severity;
+  page?: number;
+}
+
+export interface CreateBugResult {
+  bug: Bug;
+  created: boolean;
+}
 
 export interface ListCasesParams {
   q?: string;
@@ -97,11 +120,11 @@ function isErrorBody(value: unknown): value is ErrorBody {
   return typeof rec.code === "string" && typeof rec.message === "string";
 }
 
-export async function apiRequest<T>(
+async function apiRequestWithStatus<T>(
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<{ data: T; status: number }> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...options.headers,
@@ -130,7 +153,7 @@ export async function apiRequest<T>(
   }
 
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T, status: 204 };
   }
 
   const text = await response.text();
@@ -177,7 +200,16 @@ export async function apiRequest<T>(
     throw error;
   }
 
-  return parsed as T;
+  return { data: parsed as T, status: response.status };
+}
+
+export async function apiRequest<T>(
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { data } = await apiRequestWithStatus<T>(method, path, options);
+  return data;
 }
 
 export function formatRateLimitMessage(retryAfterSeconds: number | null): string {
@@ -313,4 +345,57 @@ export const api = {
     );
   },
   runExportUrl: buildRunExportUrl,
+  listBugs(projectId: string, params: ListBugsParams = {}): Promise<ListBugsResponse> {
+    const search = new URLSearchParams();
+    if (params.status) search.set("status", params.status);
+    if (params.severity) search.set("severity", params.severity);
+    if (params.page !== undefined && params.page >= 1) {
+      search.set("page", String(params.page));
+    }
+    const query = search.toString();
+    const base = `/projects/${encodeURIComponent(projectId)}/bugs`;
+    return apiRequest<ListBugsResponse>("GET", query ? `${base}?${query}` : base);
+  },
+  async createBug(
+    projectId: string,
+    input: BugInput,
+    idempotencyKey: string,
+  ): Promise<CreateBugResult> {
+    const { data, status } = await apiRequestWithStatus<Bug>(
+      "POST",
+      `/projects/${encodeURIComponent(projectId)}/bugs`,
+      {
+        body: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+      },
+    );
+    return { bug: data, created: status === 201 };
+  },
+  getBug(projectId: string, bugId: string): Promise<Bug> {
+    return apiRequest<Bug>(
+      "GET",
+      `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}`,
+    );
+  },
+  updateBug(projectId: string, bugId: string, patch: BugPatch): Promise<Bug> {
+    return apiRequest<Bug>(
+      "PATCH",
+      `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}`,
+      { body: patch },
+    );
+  },
+  transitionBug(projectId: string, bugId: string, to: BugStatus): Promise<Bug> {
+    const body: TransitionBugInput = { to };
+    return apiRequest<Bug>(
+      "POST",
+      `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}/transition`,
+      { body },
+    );
+  },
+  deleteBug(projectId: string, bugId: string): Promise<void> {
+    return apiRequest<void>(
+      "DELETE",
+      `/projects/${encodeURIComponent(projectId)}/bugs/${encodeURIComponent(bugId)}`,
+    );
+  },
 };
