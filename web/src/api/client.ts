@@ -15,6 +15,19 @@ export type TestCaseInput = components["schemas"]["TestCaseInput"];
 export type TestCasePatch = components["schemas"]["TestCasePatch"];
 export type ListCasesResponse =
   operations["listCases"]["responses"]["200"]["content"]["application/json"];
+export type RunType = components["schemas"]["RunType"];
+export type RunStatus = components["schemas"]["RunStatus"];
+export type Result = components["schemas"]["Result"];
+export type ResultCounts = components["schemas"]["ResultCounts"];
+export type RunSummary = components["schemas"]["RunSummary"];
+export type RunCase = components["schemas"]["RunCase"];
+export type RunDetail = components["schemas"]["RunDetail"];
+export type ListRunsResponse =
+  operations["listRuns"]["responses"]["200"]["content"]["application/json"];
+export type CreateRunInput =
+  operations["createRun"]["requestBody"]["content"]["application/json"];
+export type SetResultInput =
+  operations["setResult"]["requestBody"]["content"]["application/json"];
 
 export interface ListCasesParams {
   q?: string;
@@ -34,6 +47,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly fields: Record<string, string>;
   readonly retryAfter: number | null;
+  readonly current: RunCase | undefined;
 
   constructor(options: {
     status: number;
@@ -41,6 +55,7 @@ export class ApiError extends Error {
     message: string;
     fields?: Record<string, string>;
     retryAfter?: number | null;
+    current?: RunCase;
   }) {
     super(options.message);
     this.name = "ApiError";
@@ -48,6 +63,7 @@ export class ApiError extends Error {
     this.code = options.code;
     this.fields = options.fields ?? {};
     this.retryAfter = options.retryAfter ?? null;
+    this.current = options.current;
   }
 }
 
@@ -129,6 +145,14 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
+    const maybeCurrent =
+      parsed && typeof parsed === "object" && "current" in parsed
+        ? (parsed as { current?: unknown }).current
+        : undefined;
+    const current =
+      maybeCurrent && typeof maybeCurrent === "object"
+        ? (maybeCurrent as RunCase)
+        : undefined;
     const error = isErrorBody(parsed)
       ? new ApiError({
           status: response.status,
@@ -136,6 +160,7 @@ export async function apiRequest<T>(
           message: parsed.error.message,
           fields: parsed.error.fields,
           retryAfter,
+          current,
         })
       : new ApiError({
           status: response.status,
@@ -171,6 +196,10 @@ export function buildCasesExportUrl(projectId: string, params: ExportCasesParams
   const query = search.toString();
   const base = `/api/projects/${encodeURIComponent(projectId)}/cases/export`;
   return query ? `${base}?${query}` : base;
+}
+
+export function buildRunExportUrl(projectId: string, runId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/export`;
 }
 
 export const api = {
@@ -245,4 +274,43 @@ export const api = {
     );
   },
   casesExportUrl: buildCasesExportUrl,
+  listRuns(projectId: string, page?: number): Promise<ListRunsResponse> {
+    const search = new URLSearchParams();
+    if (page !== undefined && page >= 1) {
+      search.set("page", String(page));
+    }
+    const query = search.toString();
+    const base = `/projects/${encodeURIComponent(projectId)}/runs`;
+    return apiRequest<ListRunsResponse>("GET", query ? `${base}?${query}` : base);
+  },
+  createRun(projectId: string, input: CreateRunInput): Promise<RunDetail> {
+    return apiRequest<RunDetail>("POST", `/projects/${encodeURIComponent(projectId)}/runs`, {
+      body: input,
+    });
+  },
+  getRun(projectId: string, runId: string): Promise<RunDetail> {
+    return apiRequest<RunDetail>(
+      "GET",
+      `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}`,
+    );
+  },
+  setResult(
+    projectId: string,
+    runId: string,
+    runCaseId: string,
+    input: SetResultInput,
+  ): Promise<RunCase> {
+    return apiRequest<RunCase>(
+      "PATCH",
+      `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/cases/${encodeURIComponent(runCaseId)}`,
+      { body: input },
+    );
+  },
+  closeRun(projectId: string, runId: string): Promise<RunDetail> {
+    return apiRequest<RunDetail>(
+      "POST",
+      `/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/close`,
+    );
+  },
+  runExportUrl: buildRunExportUrl,
 };

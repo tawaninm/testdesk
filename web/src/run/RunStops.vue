@@ -41,7 +41,13 @@ defineExpose({ focusCurrent });
 
 <template>
   <ol ref="root" :aria-label="label">
-    <li v-for="(item, i) in items" :key="item.id" :class="{ 'is-placed': places }" :style="placeOf(i)">
+    <li
+      v-for="(item, i) in items"
+      :key="item.id"
+      :class="{ 'is-placed': places, 'is-current': i === current }"
+      :data-stop="places ? undefined : ''"
+      :style="placeOf(i)"
+    >
       <button
         type="button"
         :tabindex="i === (current ?? 0) ? 0 : -1"

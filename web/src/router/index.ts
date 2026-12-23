@@ -7,9 +7,12 @@ import LoginView from "../views/LoginView.vue";
 import CaseEditorView from "../views/CaseEditorView.vue";
 import CasesView from "../views/CasesView.vue";
 import MembersView from "../views/MembersView.vue";
+import NewRunView from "../views/NewRunView.vue";
 import NotFoundView from "../views/NotFoundView.vue";
 import PlaceholderView from "../views/PlaceholderView.vue";
 import ProjectsView from "../views/ProjectsView.vue";
+import RunDetailView from "../views/RunDetailView.vue";
+import RunsView from "../views/RunsView.vue";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -75,19 +78,19 @@ export const router = createRouter({
             {
               path: "runs",
               name: "project-runs",
-              component: PlaceholderView,
+              component: RunsView,
               meta: { title: "Runs", heading: "Runs" },
             },
             {
               path: "runs/new",
               name: "project-run-new",
-              component: PlaceholderView,
+              component: NewRunView,
               meta: { title: "New run", heading: "Runs" },
             },
             {
               path: "runs/:runId",
               name: "project-run-detail",
-              component: PlaceholderView,
+              component: RunDetailView,
               meta: { title: "Run", heading: "Runs" },
             },
             {
