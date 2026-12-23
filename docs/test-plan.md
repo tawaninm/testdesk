@@ -19,7 +19,7 @@
 | AC8 | CSV: header ถูก, มี BOM, ภาษาไทยอ่านได้, เซลล์ขึ้นต้น `= + - @` tab CR ถูกเติม `'`; ตะวันเปิดใน Google Sheets | int + คน | `server/test/export.test.ts` |
 | AC9 | ไม่มี scroll แนวนอนที่ 375, 768, 1280; axe ไม่พบ serious/critical ทุกหน้าและทุก state ที่เปิดได้ (dialog, error) | e2e | `cypress/e2e/a11y.cy.ts` |
 | AC10 | Postman collection ผ่านกับ URL จริง | api-prod | `postman/testdesk.json` |
-| AC11 | API token (กติกา T1-T6): เห็นค่าครั้งเดียว เก็บแค่ sha256; read token เขียนได้ 403; ทุก token แตะสมาชิก, token และการลบไม่ได้ (รายการ operation อ่านจาก `contract/openapi.yaml`); project อื่นได้ 404; ยกเลิกแล้ว request ถัดไปได้ 401 | int | `server/test/tokens.test.ts` |
+| AC11 | API token (กติกา T1-T6): เห็นค่าครั้งเดียว เก็บแค่ sha256; read token เขียนได้ 403; ทุก token แตะสมาชิก, token และการลบไม่ได้ (รายการ operation อ่านจาก `contract/openapi.yaml`); project อื่นได้ 404; ยกเลิกแล้ว request ถัดไปได้ 401 | int, e2e | `server/test/tokens.test.ts`, `cypress/e2e/tokens.cy.ts` |
 
 ### 1.1 Login ด้วย Google/GitHub และยืนยันอีเมล (AC13-AC24 = L1-L12 ในแผน `testdesk-social-login`)
 Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts` ตรวจ client, redirect address, scope, PKCE และ code ใช้ครั้งเดียวเหมือนของจริง ส่วนอีเมลเก็บไว้ใน `server/test/captured-mail.ts` ทั้งสองอย่างมีเฉพาะในเทสต์และ `scripts/local-server.ts` กติกา R1-R8 อยู่ใน `docs/requirements.md`
