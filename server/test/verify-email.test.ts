@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { tokenIn } from "./captured-mail.ts";
 import { person } from "./fake-idp.ts";
-import { anon, expectError, loginWith, mail, newProject, ok, ORIGIN, PASSWORD, pool, sha256, signup, SOCIAL, uniqueEmail, type S } from "./helpers.ts";
+import { anon, expectError, loginWith, mail, newProject, ok, ORIGIN, PASSWORD, pool, sha256, sidFrom, signup, SOCIAL, uniqueEmail, type S } from "./helpers.ts";
 
 const newcomer = (name = "Nok") => signup(name, { verified: false });
 type Person = Awaited<ReturnType<typeof newcomer>>;
@@ -14,6 +14,25 @@ const resend = (p: Person) => p.client.post("/auth/verify-email/resend");
 const isVerified = async (p: Person) => ok<S["User"]>(await p.client.get("/auth/me"), 200).emailVerified;
 
 afterEach(() => { mail.broken = false; });
+
+/** An app where something else happens once, right before it opens its first transaction: the session was still good then. */
+function appWhere(something: () => Promise<unknown>) {
+  let done = false;
+  const meanwhile = new Proxy(pool, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target) as unknown;
+      if (name !== "connect") return typeof value === "function" ? (value as () => unknown).bind(target) : value;
+      return async () => {
+        if (!done) {
+          done = true;
+          await something();
+        }
+        return target.connect();
+      };
+    },
+  });
+  return { late: createApp({ pool: meanwhile, origin: ORIGIN, signupsPerIp: Infinity, ...SOCIAL }), happened: () => done };
+}
 
 describe("AC20 the mail after signing up", () => {
   it("is one mail to that address, with a link that text and HTML share", async () => {
@@ -109,6 +128,24 @@ describe("AC20 the link", () => {
     expect((await pool.query("select from email_tokens where user_id = $1", [p.user.id])).rowCount).toBe(0);
   });
 
+  it("R3: sent just before the owner logs in with Google, does not tell the stranger the name of the owner", async () => {
+    const stranger = await newcomer("Stranger");
+    const { late, happened } = appWhere(() => loginWith("google", person(stranger.email, { name: "Real Nok" })));
+    const res = await request(late).post("/api/auth/verify-email").set("Origin", ORIGIN).set("Cookie", `sid=${stranger.client.sid}`).send({ token: "anything" });
+    expect(happened()).toBe(true);
+    expect(res.text).not.toContain("Real Nok");
+    expectError(res, 401, "unauthenticated");
+  });
+
+  it("that nobody used is gone from the database after an hour, at the next login of anybody", async () => {
+    const { user } = await newcomer();
+    const recent = await newcomer();
+    await pool.query("update email_tokens set created_at = now() - interval '61 minutes', expires_at = now() - interval '31 minutes' where user_id = $1", [user.id]);
+    ok(await anon.post("/auth/login", { email: recent.email, password: PASSWORD }), 200);
+    const left = await pool.query<{ user_id: string }>("select user_id from email_tokens where user_id = any($1)", [[user.id, recent.user.id]]);
+    expect(left.rows.map((r) => r.user_id)).toEqual([recent.user.id]);
+  });
+
   it("opened by a mail scanner, without a session, is not used up", async () => {
     const p = await newcomer();
     const token = tokenIn(mail.to(p.email)[0]);
@@ -178,6 +215,24 @@ describe("AC20 send again", () => {
     expect(mail.to(p.email)).toHaveLength(1 + sent);
   });
 
+  it("one address on the internet gets as many mails as sign-ups, however many accounts it has", async () => {
+    const limited = createApp({ pool, origin: ORIGIN, signupsPerIp: 4, ...SOCIAL });
+    const from = (ip: string) => (path: string, body: object, sid = "") =>
+      request(limited).post(`/api${path}`).set("Origin", ORIGIN).set("X-Forwarded-For", ip).set("Cookie", sid && `sid=${sid}`).send(body);
+    const flood = from("192.0.2.77");
+    const people = [];
+    for (let i = 0; i < 3; i++) {
+      const email = uniqueEmail();
+      people.push({ email, sid: sidFrom(await flood("/auth/signup", { email, password: PASSWORD, displayName: "Nok" })) });
+    }
+    ok(await flood("/auth/verify-email/resend", {}, people[0]!.sid), 204);
+    const refused = await flood("/auth/verify-email/resend", {}, people[1]!.sid);
+    expectError(refused, 429, "rate_limited");
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(people.flatMap((p) => mail.to(p.email))).toHaveLength(4);
+    ok(await from("192.0.2.78")("/auth/verify-email/resend", {}, people[1]!.sid), 204); // another address is not held up
+  });
+
   it("a mail that could not be sent counts too: it may have left before the service broke", async () => {
     const p = await newcomer();
     mail.broken = true;
@@ -190,7 +245,7 @@ describe("AC20 send again", () => {
     const p = await newcomer();
     let answered = 0;
     const slow = createApp({
-      pool, origin: ORIGIN,
+      pool, origin: ORIGIN, signupsPerIp: Infinity,
       // With one connection in the pool this query would wait for ever
       mailer: { send: async () => { answered = (await pool.query("select from users where id = $1", [p.user.id])).rowCount ?? 0; } },
     });
@@ -200,24 +255,9 @@ describe("AC20 send again", () => {
 
   it("R3: asked for just before the owner logs in with Google, sends no mail and leaves no link", async () => {
     const stranger = await newcomer("Stranger");
-    let linked = false;
-    // The session was still good; the login comes in before the account is locked
-    const meanwhile = new Proxy(pool, {
-      get(target, name) {
-        const value = Reflect.get(target, name, target) as unknown;
-        if (name !== "connect") return typeof value === "function" ? (value as () => unknown).bind(target) : value;
-        return async () => {
-          if (!linked) {
-            linked = true;
-            await loginWith("google", person(stranger.email));
-          }
-          return target.connect();
-        };
-      },
-    });
-    const late = createApp({ pool: meanwhile, origin: ORIGIN, ...SOCIAL });
+    const { late, happened } = appWhere(() => loginWith("google", person(stranger.email)));
     await request(late).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${stranger.client.sid}`).send({});
-    expect(linked).toBe(true);
+    expect(happened()).toBe(true);
     expect(mail.to(stranger.email)).toHaveLength(1);
     expect((await pool.query("select from email_tokens where user_id = $1", [stranger.user.id])).rowCount).toBe(0);
   });
@@ -234,7 +274,7 @@ describe("AC20 send again", () => {
     const p = await newcomer();
     mail.broken = true;
     expectError(await resend(p), 502, "mail_not_sent");
-    const none = createApp({ pool, origin: ORIGIN });
+    const none = createApp({ pool, origin: ORIGIN, signupsPerIp: Infinity });
     expectError(await request(none).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${p.client.sid}`).send({}), 502, "mail_not_sent");
   });
 });
@@ -258,6 +298,30 @@ describe("AC21 adding somebody to a project", () => {
     const nok = await newcomer();
     const { id } = await newProject(nok.client);
     ok(await nok.client.get(`/projects/${id}/members`), 200);
+  });
+
+  it("somebody not verified who is being removed at that moment does not come back", async () => {
+    const nok = await newcomer();
+    const other = await signup("Owner");
+    const { id } = await newProject(nok.client);
+    ok(await nok.client.post(`/projects/${id}/members`, { email: other.email, role: "owner" }), 201);
+    let removed = false;
+    const meanwhile = new Proxy(pool, {
+      get(target, name) {
+        if (name !== "query") return Reflect.get(target, name, target) as unknown;
+        return async (...args: Parameters<typeof pool.query>) => {
+          if (!removed && /insert into members/i.test(String(args[0]))) {
+            removed = true;
+            ok(await other.client.delete(`/projects/${id}/members/${nok.user.id}`), 204);
+          }
+          return await target.query(...args) as unknown;
+        };
+      },
+    });
+    await request(createApp({ pool: meanwhile, origin: ORIGIN })).post(`/api/projects/${id}/members`)
+      .set("Origin", ORIGIN).set("Cookie", `sid=${other.client.sid}`).send({ email: nok.email });
+    if (!removed) ok(await other.client.delete(`/projects/${id}/members/${nok.user.id}`), 204);
+    expectError(await nok.client.get(`/projects/${id}`), 404);
   });
 
   it("the owner who is not verified is already a member: that is what the answer says", async () => {

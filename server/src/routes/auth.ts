@@ -54,7 +54,7 @@ export function createAuthRouter({
 }: AuthRouterDeps): Router {
   const router = Router();
   const oauthCtx = { pool, log, origin, oauthPerIp };
-  const verificationCtx = { pool, log, origin, mailer };
+  const verificationCtx = { pool, log, origin, mailer, signupsPerIp };
 
   router.post("/auth/signup", validateBody("post", "/auth/signup"), async (req, res) => {
     const verification = mailer ? createVerificationToken() : undefined;
@@ -133,10 +133,10 @@ export function createAuthRouter({
     requireSession,
     validateBody("post", "/auth/verify-email"),
     async (req, res) => {
-      if (!req.user) {
+      if (!req.user || !req.sessionHash) {
         throw new UnauthenticatedError();
       }
-      const user = await verifyEmail(pool, req.user.id, (req.body as VerifyEmailInput).token);
+      const user = await verifyEmail(pool, req.user.id, req.sessionHash, (req.body as VerifyEmailInput).token);
       res.status(200).json(user);
     },
   );
@@ -145,7 +145,7 @@ export function createAuthRouter({
     if (!req.user) {
       throw new UnauthenticatedError();
     }
-    await resendVerification(verificationCtx, req.user.id);
+    await resendVerification(verificationCtx, req.user, req.ip ?? "unknown");
     res.status(204).end();
   });
 

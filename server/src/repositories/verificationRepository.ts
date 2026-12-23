@@ -10,7 +10,7 @@ export type VerifyEmailOutcome =
 export type PrepareResendOutcome =
   | { status: "send"; email: string }
   | { status: "already_verified" }
-  | { status: "no_mailer" }
+  | { status: "no_mailer"; email: string }
   | { status: "rate_limited"; retrySecs: number }
   | { status: "missing" };
 
@@ -49,6 +49,7 @@ export async function insertEmailToken(
 export async function verifyEmailByToken(
   pool: Pool,
   userId: string,
+  sessionHash: Buffer,
   tokenHash: Buffer,
 ): Promise<VerifyEmailOutcome> {
   return withTransaction(pool, async (client) => {
@@ -61,6 +62,11 @@ export async function verifyEmailByToken(
     );
     const user = locked.rows[0];
     if (!user) return { status: "missing" };
+
+    // A login with Google or GitHub may have ended this session while we waited for the lock. A statement of its own,
+    // because a join in the one above would still see the session as it was before the wait.
+    const session = await client.query("SELECT FROM sessions WHERE id = $1 AND expires_at > now()", [sessionHash]);
+    if (session.rowCount !== 1) return { status: "missing" };
     if (user.emailVerified) return { status: "verified", user };
 
     const consumed = await client.query<{ id: Buffer }>(
@@ -108,7 +114,7 @@ export async function prepareVerificationResend(
     const user = locked.rows[0];
     if (!user) return { status: "missing" };
     if (user.emailVerified) return { status: "already_verified" };
-    if (!hasMailer) return { status: "no_mailer" };
+    if (!hasMailer) return { status: "no_mailer", email: user.email };
 
     await client.query(
       `DELETE FROM email_tokens

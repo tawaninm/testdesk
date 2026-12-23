@@ -23,7 +23,7 @@ export interface AppConfig {
   origin: string;
   /** Structured log sink (one JSON line per call). Defaults to stdout via console.log. */
   log?: LogFn;
-  /** Sign-ups allowed from one IP in 15 minutes. Tests, which all come from one address, set it higher. */
+  /** Sign-ups and "Send again" together allowed from one IP in 15 minutes. Tests, which all come from one address, set it higher. */
   signupsPerIp?: number;
   /** Google and GitHub, each only when it is set up. One that is missing has no link on the pages and answers 404. */
   oauth?: Partial<Record<LoginProvider, OAuthClient>>;

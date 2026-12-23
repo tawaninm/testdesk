@@ -178,10 +178,11 @@ export async function takeSignupAttempt(pool: Pool, ip: string, limit: number): 
   });
 }
 
-/** What log-in no longer needs: sessions that have ended, and attempts older than the 15 minutes that are counted. */
+/** What log-in no longer needs: sessions that have ended, and attempts and mail links older than the time they are counted for. */
 export async function deleteExpiredAuthRows(pool: Pool): Promise<void> {
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
   await pool.query("DELETE FROM login_attempts WHERE at < now() - interval '15 minutes'");
+  await pool.query("DELETE FROM email_tokens WHERE created_at < now() - interval '1 hour'");
 }
 
 export async function insertLoginAttempt(pool: Pool, email: string, ip: string): Promise<string> {

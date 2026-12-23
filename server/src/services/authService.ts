@@ -117,6 +117,12 @@ export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, ARGON2_OPTIONS);
 }
 
+/** One limit for sign-ups and "Send again", because each of them sends a mail to an address that nobody has verified. */
+export async function limitMailsPerIp(pool: Pool, ip: string, limit: number): Promise<void> {
+  const waitSeconds = await takeSignupAttempt(pool, ip, limit);
+  if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+}
+
 /** Every attempt counts, also one for an address that is taken: the answer 409 tells that the account exists. */
 export async function signupUser(
   pool: Pool,
@@ -125,8 +131,7 @@ export async function signupUser(
   limitPerIp: number,
   emailTokenHash?: Buffer,
 ): Promise<AuthResult> {
-  const waitSeconds = await takeSignupAttempt(pool, ip, limitPerIp);
-  if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+  await limitMailsPerIp(pool, ip, limitPerIp);
 
   const passwordHash = await hashPassword(input.password);
   const sid = generateSessionToken();

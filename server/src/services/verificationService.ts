@@ -8,7 +8,7 @@ import {
   prepareVerificationResend,
   verifyEmailByToken,
 } from "../repositories/verificationRepository.ts";
-import { maskEmail, type User } from "./authService.ts";
+import { limitMailsPerIp, maskEmail, type User } from "./authService.ts";
 
 export type VerifyEmailInput = operations["verifyEmail"]["requestBody"]["content"]["application/json"];
 
@@ -17,6 +17,7 @@ export interface VerificationContext {
   log: LogFn;
   origin: string;
   mailer?: Mailer;
+  signupsPerIp: number;
 }
 
 const EMAIL_TOKEN_BYTES = 32;
@@ -83,8 +84,8 @@ export async function sendSignupVerificationMail(
   }
 }
 
-export async function verifyEmail(pool: Pool, userId: string, token: string): Promise<User> {
-  const outcome = await verifyEmailByToken(pool, userId, sha256(token));
+export async function verifyEmail(pool: Pool, userId: string, sessionHash: Buffer, token: string): Promise<User> {
+  const outcome = await verifyEmailByToken(pool, userId, sessionHash, sha256(token));
   if (outcome.status === "missing") {
     throw new UnauthenticatedError();
   }
@@ -94,7 +95,10 @@ export async function verifyEmail(pool: Pool, userId: string, token: string): Pr
   return outcome.user;
 }
 
-export async function resendVerification(ctx: VerificationContext, userId: string): Promise<void> {
+export async function resendVerification(ctx: VerificationContext, { id: userId, emailVerified }: User, ip: string): Promise<void> {
+  if (emailVerified) return;
+  await limitMailsPerIp(ctx.pool, ip, ctx.signupsPerIp);
+
   const { token, tokenHash } = createVerificationToken();
   const outcome = await prepareVerificationResend(
     ctx.pool,
@@ -111,6 +115,7 @@ export async function resendVerification(ctx: VerificationContext, userId: strin
     return;
   }
   if (outcome.status === "no_mailer") {
+    emitMailFailedLog(ctx.log, outcome.email, new Error("The mail service is not set up"));
     throw new AppError(502, "mail_not_sent", MAIL_NOT_SENT_MESSAGE);
   }
   if (outcome.status === "rate_limited") {

@@ -147,6 +147,14 @@ describe("login with Google and GitHub, and the mails", () => {
     for (const secret of [email, ...refused.map(tokenIn)]) expect(lines.join("\n")).not.toContain(secret);
   });
 
+  it("\"Send again\" without a mail service writes one line, so a forgotten setting shows up", async () => {
+    const { client } = await signup("Nok", { verified: false });
+    const none = createApp({ pool, origin: ORIGIN, signupsPerIp: Infinity, log: (line) => lines.push(line) });
+    const res = await request(none).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${client.sid}`).send({});
+    expect(res.status).toBe(502);
+    expect(entries()).toEqual([expect.objectContaining({ event: "mail_failed", email: "u***@example.test", message: expect.stringMatching(/not set up/) })]);
+  });
+
   it("neither a mail that was sent nor its link, right or wrong, leaves a token in the log", async () => {
     const email = uniqueEmail();
     const post = (path: string, body: object, cookie = "") =>

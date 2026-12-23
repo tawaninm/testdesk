@@ -212,6 +212,7 @@ export interface paths {
         /**
          * Send the verification mail again, at most 3 times in an hour
          * @description Earlier links keep working until they end. An account that is verified already gets 204 and no mail.
+         *     Sign-ups and this request share one limit per IP, 20 in 15 minutes, because each sends a mail.
          */
         post: operations["resendVerification"];
         delete?: never;
