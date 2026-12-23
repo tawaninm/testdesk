@@ -140,7 +140,7 @@ describe("new bug", () => {
         expect(items[0]).to.include({ runCaseId: run.cases[0]!.id, severity: "critical", actual: "Step 2: no receipt" });
       });
       cy.visit(`/projects/${project.id}/runs/${run.id}`);
-      cy.contains("main", "1 bug").should("be.visible");
+      cy.contains("main a", "BUG-1").should("be.visible");
     });
   });
 

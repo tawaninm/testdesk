@@ -339,12 +339,12 @@ describe("case editor", () => {
     });
   });
 
-  it("deletes after a confirmation that says it can be restored", () => {
+  it("deletes after a confirmation that says it is for good", () => {
     withProject((project, url) => {
       newCase(project.id, { title: "Old flow" }).then((tc) => {
         cy.visit(`${url}/${tc.id}`);
         button("Delete").click();
-        cy.get("dialog[open]").should("contain.text", "30 days").within(() => button("Cancel").click());
+        cy.get("dialog[open]").should("contain.text", "cannot be undone").and("not.contain.text", "restore").within(() => button("Cancel").click());
         button("Delete").should("have.focus").click();
         cy.get("dialog[open]").within(() => button("Delete").click());
         cy.location("pathname").should("eq", url);
