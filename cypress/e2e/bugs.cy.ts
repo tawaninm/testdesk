@@ -198,6 +198,33 @@ describe("new bug", () => {
     });
   });
 
+  it("keeps what is typed while the report is on its way", () => {
+    withProject((project, url) => {
+      cy.visit(`${url}/new`);
+      fillBug("Paid");
+      cy.intercept("POST", `/api/projects/${project.id}/bugs`, (req) => { req.on("response", (res) => { res.setDelay(1500); }); });
+      button("Create bug").click();
+      field("Title").type(" twice");
+      status("open");
+      field("Title").should("have.value", "Paid twice");
+      bugs(project.id).then(({ items }) => { expect(items.map((b) => b.title)).to.deep.equal(["Paid twice"]); });
+    });
+  });
+
+  // The report is filed all the same, so somebody who left has to hear about it.
+  it("says so when a report was filed after leaving the page", () => {
+    withProject((project, url) => {
+      cy.visit(`${url}/new`);
+      fillBug("Late");
+      cy.intercept("POST", `/api/projects/${project.id}/bugs`, (req) => { req.on("response", (res) => { res.setDelay(2000); }); });
+      button("Create bug").click();
+      cy.contains("nav a", "Runs").click();
+      cy.get("dialog[open]").within(() => button("Discard").click());
+      expectAnnounced(/bug created/i);
+      cy.location("pathname").should("eq", `/projects/${project.id}/runs`);
+    });
+  });
+
   it("asks before leaving with a report half written", () => {
     withProject((_project, url) => {
       cy.visit(`${url}/new`);
@@ -289,6 +316,38 @@ describe("one bug", () => {
         field("Title").should("have.value", "Old plus more");
         cy.contains("nav a", "Members").click();
         cy.contains("dialog", "Discard").should("be.visible");
+      });
+    });
+  });
+
+  it("saves only what was changed here, and shows what somebody else changed meanwhile", () => {
+    withProject((project, url) => {
+      newBug(project.id, { title: "Old title" }).then((bug) => {
+        cy.visit(`${url}/${bug.id}`);
+        field("Actual").type(" at all");
+        api("PATCH", `/projects/${project.id}/bugs/${bug.id}`, { title: "Better title" });
+        move(project.id, bug.id, "in_progress");
+        button("Save").click();
+        expectAnnounced(/saved/i);
+        field("Title").should("have.value", "Better title");
+        status("in progress");
+        button("Mark fixed").should("be.visible");
+        api<S["Bug"]>("GET", `/projects/${project.id}/bugs/${bug.id}`).then((saved) => {
+          expect(saved).to.include({ title: "Better title", actual: "It does not at all" });
+        });
+      });
+    });
+  });
+
+  it("deleting a bug that somebody else deleted first ends in the list as well", () => {
+    withProject((project, url) => {
+      newBug(project.id, { title: "Gone" }).then((bug) => {
+        cy.visit(`${url}/${bug.id}`);
+        button("Delete").click();
+        api("DELETE", `/projects/${project.id}/bugs/${bug.id}`);
+        cy.get("dialog[open]").within(() => button("Delete").click());
+        cy.location("pathname").should("eq", url);
+        cy.contains("No bugs yet").should("be.visible");
       });
     });
   });

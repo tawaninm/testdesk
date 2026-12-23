@@ -309,6 +309,36 @@ describe("case editor", () => {
     });
   });
 
+  it("saves only what was changed here, and shows what somebody else changed meanwhile", () => {
+    withProject((project, url) => {
+      newCase(project.id, { title: "Old title" }).then((tc) => {
+        cy.visit(`${url}/${tc.id}`);
+        field("Expected result").type(" once");
+        api("PATCH", `/projects/${project.id}/cases/${tc.id}`, { title: "Better title", steps: [{ action: "Press Pay", expected: "Paid" }] });
+        button("Save").click();
+        announcedSaved();
+        field("Title").should("have.value", "Better title");
+        api<S["TestCase"]>("GET", `/projects/${project.id}/cases/${tc.id}`).then((saved) => {
+          expect(saved).to.include({ title: "Better title", expectedResult: "The order is placed once" });
+          expect(saved.steps).to.deep.equal([{ action: "Press Pay", expected: "Paid" }]);
+        });
+      });
+    });
+  });
+
+  it("deleting a case that somebody else deleted first ends in the list as well", () => {
+    withProject((project, url) => {
+      newCase(project.id, { title: "Gone" }).then((tc) => {
+        cy.visit(`${url}/${tc.id}`);
+        button("Delete").click();
+        api("DELETE", `/projects/${project.id}/cases/${tc.id}`);
+        cy.get("dialog[open]").within(() => button("Delete").click());
+        cy.location("pathname").should("eq", url);
+        cy.contains("No test cases yet").should("be.visible");
+      });
+    });
+  });
+
   it("deletes after a confirmation that says it can be restored", () => {
     withProject((project, url) => {
       newCase(project.id, { title: "Old flow" }).then((tc) => {
