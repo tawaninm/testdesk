@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError, type Member } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
+import { EMAIL_RE } from "../components/email.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
@@ -13,7 +14,6 @@ import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
@@ -128,11 +128,13 @@ async function handleRemove(member: Member): Promise<void> {
   removingId.value = member.userId;
   const currentId = projectId.value;
   try {
-    await api.removeMember(currentId, member.userId);
+    await api.removeMember(currentId, member.userId).catch((err: unknown) => {
+      if (!(err instanceof ApiError && err.status === 404)) throw err; // gone already
+    });
     if (member.userId === auth.user?.id) {
       projectsStore.removeProjectLocally(currentId);
       toast.announce("Removed from project");
-      await router.push({ name: "projects" });
+      if (!left) await router.push({ name: "projects" });
       return;
     }
     members.value = members.value.filter((m) => m.userId !== member.userId);
@@ -154,6 +156,11 @@ async function handleRemove(member: Member): Promise<void> {
     removingId.value = null;
   }
 }
+
+let left = false;
+onBeforeUnmount(() => {
+  left = true;
+});
 
 const deleteDialogOpen = ref(false);
 const deleting = ref(false);
@@ -182,7 +189,7 @@ async function handleDeleteProject(): Promise<void> {
     }
     deleteDialogOpen.value = false;
     toast.announce(`Deleted project "${project.name}"`);
-    await router.push({ name: "projects" });
+    if (!left) await router.push({ name: "projects" });
     projectsStore.removeProjectLocally(project.id);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;

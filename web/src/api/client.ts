@@ -119,7 +119,7 @@ function isErrorBody(value: unknown): value is ErrorBody {
 }
 
 export async function apiRequest<T>(
-  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
@@ -207,7 +207,7 @@ export function formatRateLimitMessage(retryAfterSeconds: number | null): string
 }
 
 export function isTransientError(err: ApiError): boolean {
-  return err.status === 0 || err.status === 503 || err.status >= 500;
+  return err.status === 0 || err.status >= 500;
 }
 
 export function buildCasesExportUrl(projectId: string, params: ExportCasesParams = {}): string {

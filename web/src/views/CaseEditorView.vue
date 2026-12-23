@@ -551,10 +551,11 @@ async function handleConfirmDelete(): Promise<void> {
       // Somebody else deleted it first: that is what was asked for.
       if (!(err instanceof ApiError && err.status === 404)) throw err;
     });
+    toast.announce(`Deleted ${target.title}`);
+    if (left) return;
     deleteDialogOpen.value = false;
     allowNextNavigation();
     baselineSnapshot.value = serializeFormState();
-    toast.announce(`Deleted ${target.title}`);
     await router.push(casesListPath.value);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return;

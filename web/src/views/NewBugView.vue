@@ -263,7 +263,10 @@ async function handleSubmit(event: Event): Promise<void> {
     if (err instanceof ApiError) {
       if (err.status === 401) return;
       if (err.status === 409 && err.code === "not_failed") {
-        void announceAlert("This result is no longer failed");
+        // The report is still worth filing; with the link every further try would end here too
+        linkedRunCaseId.value = null;
+        linkedCase.value = null;
+        void announceAlert("This result is no longer failed. Create it again to file the bug without the link.");
         return;
       }
       if (err.status === 400 && Object.keys(err.fields).length > 0) {

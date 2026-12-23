@@ -30,6 +30,7 @@ describe("security headers", () => {
       expect(["no-referrer", "strict-origin-when-cross-origin", "same-origin"]).toContain(h["referrer-policy"]);
       expect(h["content-security-policy"] ?? "").toContain("frame-ancestors 'none'");
       expect(h["x-powered-by"]).toBeUndefined();
+      expect(h["cache-control"], "private answers stay out of every cache").toBe("no-store");
     });
   }
 });

@@ -137,6 +137,7 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
   await auth.init();
+  if (auth.unreachable) return false; // App.vue says so; the address stays for Retry
 
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
   const publicOnly = to.matched.some((record) => record.meta.publicOnly);

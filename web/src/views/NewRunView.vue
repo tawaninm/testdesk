@@ -2,10 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api, ApiError, type RunType, type TestCase } from "../api/client.ts";
+import { UUID_RE } from "../bugs/bugs.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
+import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
@@ -14,11 +16,11 @@ const NAME_MAX = 200;
 const MAX_CASES = 500;
 const SEARCH_DEBOUNCE_MS = 300;
 const PREFILL_CONCURRENCY = 6;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const route = useRoute();
 const router = useRouter();
 const projectsStore = useProjectsStore();
+const auth = useAuthStore();
 
 const projectId = computed(() => {
   if (projectsStore.currentProject?.id) return projectsStore.currentProject.id;
@@ -48,6 +50,7 @@ const searchHits = ref<TestCase[]>([]);
 /** How many cases match in all; null until the first answer. */
 const hitsTotal = ref<number | null>(null);
 const hitsPage = ref(1);
+const hasMoreHits = ref(false);
 const hitsQuery = ref("");
 
 const availableHits = computed(() =>
@@ -161,7 +164,7 @@ async function loadPrefillCases(): Promise<void> {
       try {
         loaded[idx] = await api.getCase(pid, caseId);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) return;
+        if (err instanceof ApiError && err.status === 401 && !auth.sessionEnded) return;
         if (err instanceof ApiError && err.status === 404) {
           missing += 1;
         } else {
@@ -228,13 +231,17 @@ async function runCaseSearch(page = 1): Promise<void> {
   try {
     const res = await api.listCases(pid, { q: query, page });
     if (token !== searchToken || left) return;
-    searchHits.value = page === 1 ? res.items : [...searchHits.value, ...res.items];
+    // The list can shift between two answers, so a case can come twice
+    const before = page === 1 ? [] : searchHits.value;
+    const listed = new Set(before.map((tc) => tc.id));
+    searchHits.value = [...before, ...res.items.filter((tc) => !listed.has(tc.id))];
+    hasMoreHits.value = page * res.pageSize < res.total;
     hitsPage.value = page;
     hitsQuery.value = query;
     hitsTotal.value = res.total;
   } catch (err) {
     if (token !== searchToken || left) return;
-    if (err instanceof ApiError && err.status === 401) return;
+    if (err instanceof ApiError && err.status === 401 && !auth.sessionEnded) return;
     searchError.value = "Could not load cases. Please try again.";
   } finally {
     if (token === searchToken) searching.value = false;
@@ -497,7 +504,7 @@ onBeforeUnmount(() => {
         </p>
         <p v-else-if="hitsTotal === null" class="muted" role="status" aria-busy="true">Loading cases…</p>
 
-        <template v-if="hitsTotal !== null">
+        <template v-if="hitsTotal !== null && !searchError">
           <ul
             v-if="availableHits.length > 0"
             ref="hitsListRef"
@@ -532,14 +539,14 @@ onBeforeUnmount(() => {
             This project has no test cases yet. <RouterLink :to="newCasePath">Write your first test case</RouterLink>
           </p>
 
-          <div v-if="availableHits.length > 0 || searchHits.length < hitsTotal" class="list-actions">
+          <div v-if="availableHits.length > 0 || hasMoreHits" class="list-actions">
             <button v-if="availableHits.length > 0" type="button" class="btn" @click="addAll">
               Add all {{ availableHits.length }}
             </button>
-            <button v-if="searchHits.length < hitsTotal" type="button" class="btn" :disabled="searching" @click="runCaseSearch(hitsPage + 1)">
+            <button v-if="hasMoreHits" type="button" class="btn" :disabled="searching" @click="runCaseSearch(hitsPage + 1)">
               Show more
             </button>
-            <p v-if="searchHits.length < hitsTotal" class="muted">Showing {{ searchHits.length }} of {{ hitsTotal }}</p>
+            <p v-if="hasMoreHits" class="muted">Showing {{ searchHits.length }} of {{ hitsTotal }}</p>
           </div>
         </template>
       </section>

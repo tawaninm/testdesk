@@ -149,6 +149,7 @@ describe("cases export", () => {
     expect((await getCsv(member.client, `/projects/${p.id}/cases/export`)).status).toBe(200);
     const stranger = await signup("Stranger");
     expectError(await stranger.client.get(`/projects/${p.id}/cases/export`), 404, "not_found");
+    expectError(await member.client.get(`/projects/${p.id}/cases/export?q=${"x".repeat(201)}`), 400, "validation_failed");
   });
 });
 

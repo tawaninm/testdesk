@@ -2,11 +2,15 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { api, ApiError, type LoginInput, type SignupInput, type User } from "../api/client.ts";
 
+const isLoggedOut = (err: unknown): boolean => err instanceof ApiError && err.status === 401;
+
 export const useAuthStore = defineStore("auth", () => {
   const user = ref<User | null>(null);
   const initialized = ref(false);
   /** The session ended while a page had unsaved text; `user` is still who typed it. */
   const sessionEnded = ref(false);
+  /** The server could not say who is logged in, which is not the same as logged out. */
+  const unreachable = ref(false);
   let initPromise: Promise<void> | null = null;
 
   async function init(): Promise<void> {
@@ -15,11 +19,15 @@ export const useAuthStore = defineStore("auth", () => {
 
     initPromise = (async () => {
       try {
-        user.value = await api.me();
-      } catch {
-        user.value = null;
-      } finally {
+        user.value = await api.me().catch((err: unknown) => {
+          if (isLoggedOut(err)) throw err;
+          return api.me(); // once more: the database may have been asleep
+        });
         initialized.value = true;
+      } catch (err) {
+        if (isLoggedOut(err)) initialized.value = true;
+        else unreachable.value = true;
+      } finally {
         initPromise = null;
       }
     })();
@@ -47,7 +55,7 @@ export const useAuthStore = defineStore("auth", () => {
       await api.logout();
     } catch (err) {
       // Already logged out is fine; anything else means the session is still open, so the caller must say so.
-      if (!(err instanceof ApiError && err.status === 401)) throw err;
+      if (!isLoggedOut(err)) throw err;
     }
     clearSession();
   }
@@ -62,6 +70,7 @@ export const useAuthStore = defineStore("auth", () => {
     user,
     initialized,
     sessionEnded,
+    unreachable,
     init,
     login,
     signup,

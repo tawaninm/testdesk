@@ -24,7 +24,7 @@
 | ข้อ | เคส | เทสต์ | ผ่าน |
 |---|---|---|---|
 | A01 Broken Access Control | AC2 สองบัญชี; `next` หลัง login พาออกนอกแอปไม่ได้ (`cypress/e2e/ux-audit.cy.ts`); member ลบ project หรือเพิ่ม/ลบสมาชิกได้ 403; ลบ owner คนสุดท้ายได้ 409; ไม่มี login ได้ 401 ทุก route ยกเว้น health, signup, login; request เขียนที่ Origin ไม่ตรงได้ 403 (CSRF) | `authz.test.ts`, `csrf.test.ts` | |
-| A02 Security Misconfiguration | header: `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, CSP ของหน้าเว็บ; error 500 ไม่มี stack trace; ไม่มี `x-powered-by` | `headers.test.ts` | |
+| A02 Security Misconfiguration | header: `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store`, CSP ของหน้าเว็บ; error 500 ไม่มี stack trace; ไม่มี `x-powered-by` | `headers.test.ts` | |
 | A03 Software Supply Chain Failures | `package-lock.json` อยู่ใน repo, CI ใช้ `npm ci`, `npm audit --audit-level=high` ผ่าน, gitleaks ไม่พบ secret | CI | |
 | A04 Cryptographic Failures | รหัสผ่านเก็บเป็น argon2id/bcrypt, DB เก็บ sha256 ของ session ไม่ใช่ค่าจริง, cookie `HttpOnly; Secure; SameSite=Lax` | `auth.test.ts` | |
 | A05 Injection | ค่า `' OR 1=1 --`, `'); drop table users; --` ในทุกฟิลด์ข้อความและ query `q`/`tag` ถูกเก็บและคืนตามตัวอักษร; `<img src=x onerror=alert(1)>` แสดงเป็นข้อความในหน้าเว็บ ไม่รัน; lint ห้าม `v-html`; CSV formula injection (AC8) | `injection.test.ts`, `cypress/e2e/xss.cy.ts` | |

@@ -8,6 +8,8 @@ info:
     so ids of other teams' projects do not leak.
     Errors always have the body `{ "error": { "code", "message", "fields"? } }`.
     Mutating requests must carry an Origin header equal to the app origin (CSRF guard).
+    Four answers can come from every route and are not repeated below: 400 or 415 `bad_request` (an address or
+    encoding that cannot be read), 403 `invalid_origin` (a mutating request from another origin), 413 `payload_too_large` (a body over 100 KB) and 503 `service_unavailable` (database not reachable).
   license:
     name: MIT
     identifier: MIT
@@ -307,6 +309,7 @@ paths:
           content:
             text/csv:
               schema: { type: string }
+        '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -378,6 +381,7 @@ paths:
                   total: { type: integer, minimum: 0 }
                   page: { type: integer, minimum: 1 }
                   pageSize: { type: integer, minimum: 1, maximum: 100 }
+        '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     post:

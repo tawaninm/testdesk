@@ -325,10 +325,12 @@ async function handleTransition(to: BugStatus): Promise<void> {
           }
           void announceRegion(statusAlert, "Could not reload bug status. Please try again.");
         }
-        return;
+      } else {
+        void announceRegion(statusAlert, "Could not update status. Please try again.");
       }
+    } else {
+      void announceRegion(statusAlert, "Could not update status. Please try again.");
     }
-    void announceRegion(statusAlert, "Could not update status. Please try again.");
   } finally {
     if (token === loadToken && !left) {
       transitionInFlight = false;
@@ -498,7 +500,7 @@ onBeforeUnmount(() => {
           <p v-if="deleteError" class="alert plate">{{ deleteError }}</p>
         </div>
         <p class="wrap-anywhere">
-          Delete "<span :lang="langOf(loadedBug?.title)">{{ loadedBug?.title }}</span>" ({{ loadedBug?.key }})?
+          Delete "<span :lang="langOf(loadedBug?.title)">{{ loadedBug?.title }}</span>" ({{ loadedBug?.key }})? This cannot be undone.
         </p>
         <div class="dialog-actions">
           <button

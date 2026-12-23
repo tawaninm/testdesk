@@ -1,9 +1,11 @@
 // Shared by the integration tests: one app, a cookie-carrying client, and small fixtures.
 // Each test signs up its own users (random emails), so tests never depend on each other's data.
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import request from "supertest";
 import { afterAll, inject } from "vitest";
+import { parse } from "yaml";
 import { createApp } from "../src/app.ts";
 import type { components } from "../../shared/api.ts";
 
@@ -27,6 +29,27 @@ export function ok<T>(res: Res, status: number): T {
   return res.body as T;
 }
 
+const contract = parse(readFileSync(new URL("../../contract/openapi.yaml", import.meta.url), "utf8")) as {
+  paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+};
+/** Said once for all routes, in the contract's description. */
+const FOR_EVERY_ROUTE = new Set(["bad_request", "invalid_origin", "payload_too_large", "service_unavailable"]);
+
+/** A refusal that the contract does not list for its route would surprise a client. Unknown addresses have no route. */
+function expectListed(res: Res, code: string): void {
+  const { method, path } = (res as unknown as { req: { method: string; path: string } }).req;
+  const parts = path.split("?")[0]!.replace(/^\/api/, "").split("/");
+  const fits = (template: string) => {
+    const t = template.split("/");
+    return t.length === parts.length && t.every((part, i) => part.startsWith("{") || part === parts[i]);
+  };
+  // "/cases/export" before "/cases/{caseId}"
+  const route = Object.keys(contract.paths).filter(fits).sort((x, y) => x.split("{").length - y.split("{").length)[0];
+  const operation = route && contract.paths[route]![method.toLowerCase()];
+  if (!operation || FOR_EVERY_ROUTE.has(code) || String(res.status) in operation.responses) return;
+  throw new Error(`the contract does not list ${res.status} for ${method} ${route}`);
+}
+
 /** Every error has the contract's shape `{ error: { code, message, fields? } }` and never leaks internals. */
 export function expectError(res: Res, status: number, code?: string): S["Error"]["error"] {
   if (res.status !== status) throw new Error(`expected ${status}, got ${res.status} ${res.body?.error?.code ?? res.text?.slice(0, 200)}`);
@@ -35,6 +58,7 @@ export function expectError(res: Res, status: number, code?: string): S["Error"]
   if (typeof err?.code !== "string" || typeof err?.message !== "string") throw new Error(`bad error shape: ${res.text?.slice(0, 200)}`);
   if (code !== undefined && err.code !== code) throw new Error(`expected code ${code}, got ${err.code}`);
   if (/\bat .+:\d+:\d+|node_modules|ECONNREFUSED|SyntaxError/.test(res.text)) throw new Error(`error leaks internals: ${res.text.slice(0, 200)}`);
+  expectListed(res, err.code);
   return err;
 }
 

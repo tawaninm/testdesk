@@ -63,6 +63,11 @@ onBeforeUnmount(() => {
 function handleCancel(): void {
   emit("close");
 }
+
+/** Chromium closes a dialog on a second Escape without asking; the page decides, so it opens again. */
+function handleNativeClose(): void {
+  if (props.open) dialogRef.value?.showModal();
+}
 </script>
 
 <template>
@@ -71,6 +76,7 @@ function handleCancel(): void {
     class="app-dialog"
     :aria-labelledby="titleId"
     @cancel.prevent="handleCancel"
+    @close="handleNativeClose"
   >
     <h2 :id="titleId" class="app-dialog-title plate wrap-anywhere">{{ title }}</h2>
     <div class="app-dialog-body">

@@ -6,12 +6,10 @@ withDefaults(
     empty: boolean;
     emptyTitle?: string;
     emptyDescription?: string;
-    skeletonRows?: number;
   }>(),
   {
     emptyTitle: "Nothing here yet",
     emptyDescription: "",
-    skeletonRows: 3,
   },
 );
 
@@ -23,7 +21,7 @@ const emit = defineEmits<{
 <template>
   <div v-if="loading" role="status" aria-busy="true">
     <span class="sr-only">Loading</span>
-    <div v-for="n in skeletonRows" :key="n" class="skeleton-row stop-line" data-stop>
+    <div v-for="n in 3" :key="n" class="skeleton-row stop-line" data-stop>
       <div class="skeleton-bar" />
       <div class="skeleton-bar" />
     </div>

@@ -4,7 +4,6 @@ import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from "vue-rout
 import {
   api,
   ApiError,
-  type Priority,
   type Result,
   type RunCase,
   type RunDetail,
@@ -30,6 +29,7 @@ import {
 import RunStops, { type RunStop } from "../run/RunStops.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
+import { useUnsavedStore } from "../stores/unsaved.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
 
 interface ConflictNotice {
@@ -40,19 +40,16 @@ interface ConflictNotice {
 
 interface CaseState {
   id: string;
-  caseId: string | null;
   title: string;
   preconditions: string;
   steps: Step[];
   expectedResult: string;
-  priority: Priority;
   result: Result;
   savedResult: Result;
   savedNote: string;
   noteDraft: string;
   version: number;
   updatedBy: string | null;
-  updatedAt: string;
   bugs: RunCase["bugs"];
   saving: boolean;
   conflict: ConflictNotice | null;
@@ -90,6 +87,7 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
+const unsaved = useUnsavedStore();
 
 const projectId = computed(() => {
   if (projectsStore.currentProject?.id) return projectsStore.currentProject.id;
@@ -181,6 +179,7 @@ const currentNoteDraft = computed({
   set(value: string) {
     const c = currentCase.value;
     if (!c) return;
+    navigationSeq += 1; // typing is a move: a late answer must not put another case under the cursor
     c.noteDraft = value;
   },
 });
@@ -221,19 +220,16 @@ async function announce(message: string): Promise<void> {
 function toCaseState(rc: RunCase): CaseState {
   return {
     id: rc.id,
-    caseId: rc.caseId,
     title: rc.title,
     preconditions: rc.preconditions,
     steps: rc.steps,
     expectedResult: rc.expectedResult,
-    priority: rc.priority,
     result: rc.result,
     savedResult: rc.result,
     savedNote: rc.note,
     noteDraft: rc.note,
     version: rc.version,
     updatedBy: rc.updatedBy,
-    updatedAt: rc.updatedAt,
     bugs: rc.bugs,
     saving: false,
     conflict: null,
@@ -266,7 +262,8 @@ function applyRunDetail(detail: RunDetail, preserveCurrentCaseId?: string | null
   }
   if (nextIdx === null && caseStates.value.length > 0) {
     const firstUntested = caseStates.value.findIndex((c) => c.result === "untested");
-    nextIdx = firstUntested >= 0 ? firstUntested : 0;
+    // Every case has a result: the pass rate. A closed run is there to be read, from its first case
+    nextIdx = firstUntested >= 0 ? firstUntested : isClosed.value ? 0 : null;
   }
   currentIndex.value = nextIdx;
   syncCaseQuery(nextIdx);
@@ -373,12 +370,12 @@ watch(
 );
 
 function applyConflict(c: CaseState, current: RunCase): void {
+  if (c.noteDraft === c.savedNote) c.noteDraft = current.note; // nothing typed, so nothing of ours to save over theirs
   c.result = current.result;
   c.savedResult = current.result;
   c.savedNote = current.note;
   c.version = current.version;
   c.updatedBy = current.updatedBy;
-  c.updatedAt = current.updatedAt;
   c.bugs = current.bugs;
   c.conflict = {
     updatedBy: current.updatedBy,
@@ -405,11 +402,12 @@ function announceConflict(c: CaseState): void {
   void announce(currentCase.value === c ? `${what} Choose a result again to save over it.` : what);
 }
 
-async function handleRunClosedConflict(): Promise<void> {
+async function handleRunClosedConflict(c: CaseState): Promise<void> {
   runStatus.value = "closed";
   lastUndo.value = null;
   const keepId = currentCase.value?.id ?? null;
   await loadRun(keepId);
+  void announce(`The run was closed. ${c.title} was not saved.`);
 }
 
 /** Sends one result with its note. The answer lands on this case, wherever the tester is by then. */
@@ -430,7 +428,6 @@ function save(c: CaseState, result: Result, note: string): Promise<SaveOutcome> 
       c.savedNote = saved.note;
       c.version = saved.version;
       c.updatedBy = saved.updatedBy;
-      c.updatedAt = saved.updatedAt;
       c.bugs = saved.bugs;
       return "saved";
     } catch (err) {
@@ -443,7 +440,7 @@ function save(c: CaseState, result: Result, note: string): Promise<SaveOutcome> 
       }
       c.result = before;
       if (err instanceof ApiError && err.code === "run_closed") {
-        await handleRunClosedConflict();
+        await handleRunClosedConflict(c);
         return "closed";
       }
       return "failed";
@@ -479,7 +476,7 @@ async function setCaseResult(index: number, newResult: SetResult): Promise<void>
   const outcome = await saving;
   if (outcome !== "conflict" && outcome !== "failed") return;
   if (lastUndo.value === undoEntry) lastUndo.value = null;
-  if (navigationSeq === move) selectCase(index, false);
+  if (navigationSeq === move && !unsaved.question) selectCase(index, false);
   if (outcome === "failed") {
     void announce(`Could not save ${c.title}. Please try again.`);
   } else {
@@ -492,6 +489,8 @@ async function saveNote(c: CaseState): Promise<boolean> {
   const outcome = await save(c, c.result, c.noteDraft);
   if (outcome === "failed") void announce("Could not save note. Please try again.");
   if (outcome === "conflict") announceConflict(c);
+  // Undo takes back the result; the note was saved on its own
+  if (outcome === "saved" && lastUndo.value?.caseId === c.id) lastUndo.value.prevNote = c.savedNote;
   return outcome === "saved";
 }
 
@@ -551,6 +550,7 @@ async function handleUndo(): Promise<void> {
 async function failAtStep(stepNumber: number): Promise<void> {
   const c = currentCase.value;
   if (!c || isClosed.value) return;
+  navigationSeq += 1;
   const prefix = `Step ${stepNumber}: `;
   if (!c.noteDraft) {
     c.noteDraft = prefix;

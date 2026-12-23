@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage, isTransientError, type LoginInput } from "../api/client.ts";
+import { EMAIL_RE } from "../components/email.ts";
 import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { afterLogin } from "../router/return-path.ts";
@@ -11,7 +12,6 @@ import { useAuthStore } from "../stores/auth.ts";
 
 type AuthMode = "login" | "signup";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const auth = useAuthStore();
 const route = useRoute();

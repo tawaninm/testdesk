@@ -55,6 +55,7 @@ export function runKey(event: KeyboardEvent): SetResult | "next" | "previous" | 
   if (event.target instanceof Element && event.target.closest("input, select, textarea")) return null;
   if (event.key === "ArrowRight" || event.key === "ArrowDown") return "next";
   if (event.key === "ArrowLeft" || event.key === "ArrowUp") return "previous";
-  const key = event.key.toLowerCase();
+  // On a Thai layout the P key gives another letter: then the place of the key counts
+  const key = (/^[a-z]$/i.test(event.key) ? event.key : event.code.replace(/^Key/, "")).toLowerCase();
   return key === "u" ? "undo" : (RESULTS.find((r) => r.key === key)?.value ?? null);
 }

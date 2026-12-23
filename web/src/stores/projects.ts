@@ -21,20 +21,25 @@ export const useProjectsStore = defineStore("projects", () => {
   const currentProjectError = ref<string | null>(null);
 
   let loadToken = 0;
+  let listToken = 0;
 
   async function fetchProjects(): Promise<void> {
+    const token = ++listToken;
     listLoading.value = true;
     listError.value = null;
     try {
-      projects.value = await api.listProjects();
+      const list = await api.listProjects();
+      if (token !== listToken) return;
+      projects.value = list;
       listLoaded.value = true;
     } catch (err) {
+      if (token !== listToken) return;
       if (err instanceof ApiError && err.status === 401) {
         return;
       }
       listError.value = "Could not load projects. Please try again.";
     } finally {
-      listLoading.value = false;
+      if (token === listToken) listLoading.value = false;
     }
   }
 
@@ -100,6 +105,7 @@ export const useProjectsStore = defineStore("projects", () => {
 
   function reset(): void {
     loadToken += 1;
+    listToken += 1; // a list that is still on its way belongs to the last user
     projects.value = [];
     listLoaded.value = false;
     listLoading.value = false;

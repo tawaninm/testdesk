@@ -3,7 +3,7 @@
 import ResultMark from "./ResultMark.vue";
 import { RESULTS, type Result, type SetResult } from "./results.ts";
 
-defineProps<{ result: Result; disabled?: boolean }>();
+defineProps<{ result: Result }>();
 const emit = defineEmits<{ set: [result: SetResult] }>();
 </script>
 
@@ -15,7 +15,6 @@ const emit = defineEmits<{ set: [result: SetResult] }>();
       type="button"
       :aria-pressed="result === r.value"
       :aria-keyshortcuts="r.key.toUpperCase()"
-      :disabled="disabled"
       @click="emit('set', r.value)"
     >
       <ResultMark :result="r.value" />
@@ -69,13 +68,13 @@ kbd {
 }
 
 @media (hover: hover) {
-  button:hover:not(:disabled) {
+  button:hover {
     --mark-on: var(--line);
     background-color: var(--line);
   }
 }
 
-button:is(:active, [aria-pressed="true"]):not(:disabled) {
+button:is(:active, [aria-pressed="true"]) {
   --mark-on: var(--color-surface);
   background-color: var(--color-surface);
   color: var(--color-text);
@@ -83,11 +82,6 @@ button:is(:active, [aria-pressed="true"]):not(:disabled) {
 
 button:is(:hover, :active, [aria-pressed="true"]) kbd {
   color: inherit;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 button:focus-visible {

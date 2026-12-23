@@ -30,4 +30,4 @@ AC1-AC10 in plan.md section 8; each maps to a test in `docs/test-plan.md`.
 - Responsive at 375, 768, 1280 px, no horizontal scroll.
 - WCAG 2.2 AA; axe finds 0 serious or critical issues.
 - API p95 under 500 ms for list endpoints with 500 rows on Neon free tier (warm).
-- Lists are paginated, max 100 rows per page.
+- Lists are paginated, max 100 rows per page. The projects of a user and the members of a project come whole: a small team has few of both.

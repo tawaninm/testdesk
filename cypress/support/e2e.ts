@@ -68,6 +68,27 @@ export function newProject(name = "Checkout"): Cypress.Chainable<S["Project"]> {
   return api<S["Project"]>("POST", "/projects", { name });
 }
 
+/** Makes the cases one after the other and hands over their ids in the same order. */
+export function newCases(project: S["Project"], titles: string[], done: (ids: string[]) => void, ids: string[] = []): void {
+  const [title, ...rest] = titles;
+  if (title === undefined) return done(ids);
+  api<S["TestCase"]>("POST", `/projects/${project.id}/cases`, {
+    title, preconditions: "", expectedResult: "It works", priority: "medium", steps: [{ action: "Try it", expected: "" }],
+  }).then((tc) => newCases(project, rest, done, [...ids, tc.id]));
+}
+
+/** Nok is logged in, with the project Checkout and an open run of these cases. */
+export function withRun(titles: string[], test: (run: S["RunDetail"], url: string, project: S["Project"], user: S["User"]) => void): void {
+  signup("Nok").then((user) => {
+    newProject("Checkout").then((project) => {
+      newCases(project, titles, (caseIds) => {
+        api<S["RunDetail"]>("POST", `/projects/${project.id}/runs`, { name: "Sprint 12", type: "regression", caseIds })
+          .then((run) => test(run, `/projects/${project.id}/runs/${run.id}`, project, user));
+      });
+    });
+  });
+}
+
 export function expectNoSidewaysScroll(): void {
   cy.document().should((doc) => {
     const { scrollWidth, clientWidth } = doc.documentElement;

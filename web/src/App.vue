@@ -1,9 +1,29 @@
 <script setup lang="ts">
 import { RouterView } from "vue-router";
 import LiveToast from "./components/LiveToast.vue";
+import { useAuthStore } from "./stores/auth.ts";
+
+const auth = useAuthStore();
+const reload = (): void => window.location.reload();
 </script>
 
 <template>
-  <RouterView />
+  <main v-if="auth.unreachable" class="unreachable">
+    <h1>testdesk does not answer</h1>
+    <p role="status">The server could not be reached. Check your connection, then try again.</p>
+    <button type="button" class="btn btn-primary" @click="reload">Retry</button>
+  </main>
+  <RouterView v-else />
   <LiveToast />
 </template>
+
+<style scoped>
+.unreachable {
+  max-width: 560px;
+  padding: var(--space-8) var(--space-4);
+}
+
+.unreachable p {
+  margin: var(--space-3) 0 var(--space-6);
+}
+</style>
