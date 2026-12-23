@@ -120,7 +120,7 @@ function sanitizeNext(rawNext: unknown, origin: string): string {
   if (typeof rawNext !== "string" || rawNext.length === 0 || rawNext.length > MAX_NEXT_LENGTH) {
     return "/";
   }
-  if (!rawNext.startsWith("/")) {
+  if (!rawNext.startsWith("/") || rawNext.includes("\0")) {
     return "/";
   }
 

@@ -507,6 +507,7 @@ describe("the minor findings", () => {
       cy.visit(`/projects/${project.id}/bugs/new?runCase=${run.cases[0]!.id}&run=${run.id}`);
       field("Actual").type("It is blank");
       button("Create bug").click();
+      cy.contains("h1", /^BUG-/); // the form has a link "One" too
       cy.contains("main a", "One").click();
       cy.location("pathname").should("eq", url);
       for (const width of [375, 1280]) {

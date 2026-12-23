@@ -300,8 +300,15 @@ function collectUnstorableFields(root: unknown, fields: ErrorFields): void {
 /**
  * Global guard for all API routes against text that Postgres cannot store. Any such string in
  * `req.body` (at any depth) or `req.query` is rejected with 400 `validation_failed` naming every offending field.
+ * Not the two OAuth addresses: the browser opens them itself, so they answer with a redirect, and they store no text
+ * from the query except `next`, which sanitizeNext checks.
  */
 export const rejectUnstorableText: RequestHandler = (req, _res, next) => {
+  if (req.path.toLowerCase().startsWith("/api/auth/oauth/")) {
+    next();
+    return;
+  }
+
   const fields: ErrorFields = {};
 
   if (req.body !== undefined) {

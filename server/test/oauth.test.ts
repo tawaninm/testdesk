@@ -245,6 +245,12 @@ describe("AC16 the email belongs to an account that never verified it", () => {
 });
 
 describe("AC17 a callback that does not belong to this login", () => {
+  // The browser itself opens this address, so the 400 that a NUL gets everywhere else would be a page of JSON
+  it("a NUL character in the address goes back to the login page, and the login cookie is cleared", async () => {
+    const { verifier } = await startLogin("google");
+    expectRefused(await comeBack(`${ORIGIN}/api/auth/oauth/google/callback?state=a%00&code=b&x=%00`, verifier), "expired");
+  });
+
   const who = () => person(uniqueEmail());
   async function expectNothingHappened(email: string) {
     expect(await usersWith(email)).toEqual([]);
@@ -348,6 +354,7 @@ describe("AC18 the page after the login", () => {
     ["no path", "projects"],
     ["nothing", ""],
     ["more than 2,000 characters", `/${"a".repeat(2000)}`],
+    ["a NUL character", "/projects\u0000"],
   ])("is the start page for %s", async (_what, next) => {
     expect(await landing(next)).toBe(`${ORIGIN}/`);
   });
