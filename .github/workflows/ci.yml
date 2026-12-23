@@ -71,6 +71,7 @@ jobs:
         run: |
           node scripts/local-server.ts &
           for i in $(seq 60); do curl -sf http://localhost:4173/api/health && break; sleep 0.5; done
+          npx --yes newman@6.2.3 run postman/testdesk.postman_collection.json --reporter-cli-no-success-assertions
           npx cypress run
 
   secrets:

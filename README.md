@@ -58,6 +58,7 @@ npm run typecheck && npm run lint
 npm run test:unit                    # rules without a database
 npm run test:int                     # the API; uses TEST_DATABASE_URL, or PGlite when it is not set
 python scripts/verify.py e2e         # builds the app and runs every Cypress spec
+python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
 CI runs all of it on every push, on Postgres 18. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:

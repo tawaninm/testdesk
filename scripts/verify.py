@@ -11,7 +11,10 @@
     python scripts/verify.py e2e [auth projects ...]
                                         the same checks, the web build, and every Cypress spec (or the named ones)
                                         passes against the app on a throwaway database (S6)
-    python scripts/verify.py all|prod   added in tickets S7-S8
+    python scripts/verify.py postman    the Postman collection calls every operation of the contract, and passes
+                                        against the app on a throwaway database (S7)
+    python scripts/verify.py all        docs, contract, api, postman, e2e (S7)
+    python scripts/verify.py prod       added in ticket S8
 
 Based on the web-build-workflow template (pilot-shortlink). Uses npm, not pnpm.
 """
@@ -25,10 +28,13 @@ import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REDOCLY = ["npx", "--yes", "@redocly/cli@2.95.1"]
+NEWMAN = ["npx", "--yes", "newman@6.2.3"]
+COLLECTION = "postman/testdesk.postman_collection.json"
 SCREENS = ["login", "projects", "cases", "run", "bugs", "dashboard"]
 API_CALL = re.compile(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`\s]*)`")
 
@@ -87,15 +93,19 @@ def docs() -> None:
     print(f"docs: {len(SCREENS)} screens, {len(pages_calls())} API calls, token groups ok")
 
 
-def contract() -> None:
-    docs()
-    run("openapi lint", [*REDOCLY, "lint", "contract/openapi.yaml"])
+def contract_calls() -> set[tuple[str, str]]:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "openapi.json"
         run("openapi bundle", [*REDOCLY, "bundle", "contract/openapi.yaml", "-o", str(out)])
         spec = json.loads(out.read_text(encoding="utf-8"))
-    have = {(m.upper(), "/api" + re.sub(r"\{[^}]+\}", "{}", p))
+    return {(m.upper(), "/api" + re.sub(r"\{[^}]+\}", "{}", p))
             for p, ops in spec["paths"].items() for m in ops if m in ("get", "post", "patch", "put", "delete")}
+
+
+def contract() -> None:
+    docs()
+    run("openapi lint", [*REDOCLY, "lint", "contract/openapi.yaml"])
+    have = contract_calls()
     missing = sorted(pages_calls() - have)
     if missing:
         fail("calls in docs/pages.md missing from OpenAPI: " + ", ".join(f"{m} {p}" for m, p in missing))
@@ -196,6 +206,40 @@ def app_is_up() -> bool:
         return False
 
 
+@contextmanager
+def local_app():
+    """The built app on a throwaway database with the sample data."""
+    if app_is_up():
+        fail(f"something already runs on {APP_URL}; stop it first, or the tests would check the wrong build")
+    server = subprocess.Popen([shutil.which("node") or "node", "scripts/local-server.ts"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 60
+        while not app_is_up():
+            if server.poll() is not None or time.monotonic() > deadline:
+                fail("scripts/local-server.ts did not start")
+            time.sleep(0.5)
+        yield
+    finally:
+        server.terminate()
+        server.wait()
+
+
+def postman() -> None:
+    def calls(items):
+        for item in items:
+            if "item" in item:
+                yield from calls(item["item"])
+            else:
+                path = item["request"]["url"]["raw"].removeprefix("{{baseUrl}}").split("?")[0]
+                yield item["request"]["method"], re.sub(r"\{\{\w+\}\}", "{}", path)
+
+    missing = contract_calls() - set(calls(json.loads(read(COLLECTION))["item"]))
+    if missing:
+        fail(f"{COLLECTION} never calls: {sorted(missing)}")
+    with local_app():
+        run("postman", [*NEWMAN, "run", COLLECTION, "--env-var", f"baseUrl={APP_URL}", "--reporters", "cli", "--reporter-cli-no-success-assertions"])
+
+
 def cypress(specs: list[Path]) -> tuple[int, int, str]:
     """All specs in one Cypress process, one after the other. Starting several at once took a minute each and
     starved the API next to them: a sign-up that takes 0.2 s took up to 9 s, and tests timed out at random."""
@@ -218,29 +262,23 @@ def e2e() -> None:
             fail(f"some of {names} have no cypress/e2e/<name>.cy.ts")
     static_checks()
     run("web build", [*NPM, "run", "build"])
-    if app_is_up():
-        fail(f"something already runs on {APP_URL}; stop it first, or the tests would check the wrong build")
-    server = subprocess.Popen([shutil.which("node") or "node", "scripts/local-server.ts"], cwd=ROOT, stdout=subprocess.DEVNULL)
-    try:
-        deadline = time.monotonic() + 60
-        while not app_is_up():
-            if server.poll() is not None or time.monotonic() > deadline:
-                fail("scripts/local-server.ts did not start")
-            time.sleep(0.5)
+    with local_app():
         print(f"\n== cypress: {', '.join(s.name for s in specs)}", flush=True)
         passed, failed, out = cypress(specs)
-    finally:
-        server.terminate()
-        server.wait()
     if failed:
         print(out[-20000:])
         fail(f"e2e: {passed} pass, {failed} fail")
     print(f"e2e: {passed} tests pass in {len(specs)} specs")
 
 
+def all_() -> None:
+    for step in (contract, api, postman, e2e):  # contract starts with docs
+        step()
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # Cypress draws boxes that a Windows code page cannot print
-    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "e2e": e2e}
+    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "postman": postman, "e2e": e2e, "all": all_}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
     targets[sys.argv[1]]()
