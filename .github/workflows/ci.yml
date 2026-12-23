@@ -40,6 +40,9 @@ jobs:
       - run: npm run test:int
         # unit and integration report separately: run this even when test:unit fails
         if: ${{ !cancelled() }}
+      - name: MCP server
+        run: npm ci --prefix mcp && npm audit --prefix mcp --audit-level=high && npm --prefix mcp test
+        if: ${{ !cancelled() }}
 
   e2e:
     runs-on: ubuntu-latest

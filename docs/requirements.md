@@ -59,7 +59,7 @@ A token is a key for a program, for example an AI assistant that runs the tests.
 File attachments, email other than the verification mail, password reset, setting a password on a Google or GitHub account, unlinking a provider, other providers, account settings, Jira/GitHub sync, realtime updates, AI.
 
 ## Acceptance criteria
-AC1-AC10 in plan.md section 8, AC11 for API tokens (rules T1-T6), and AC13-AC24 for the account rules (L1-L12 in the plan `testdesk-social-login`; AC12 belongs to MCP). Each maps to a test in `docs/test-plan.md`.
+AC1-AC10 in plan.md section 8, AC11 for API tokens (rules T1-T6), and AC13-AC24 for the account rules (L1-L12 in the plan `testdesk-social-login`). AC12: an AI assistant works through the MCP server (`mcp/`). Each maps to a test in `docs/test-plan.md`.
 
 ## Non-functional
 - Responsive at 375, 768, 1280 px, no horizontal scroll.

@@ -13,7 +13,9 @@
                                         passes against the app on a throwaway database (S6)
     python scripts/verify.py postman    the Postman collection calls every operation of the contract, and passes
                                         against the app on a throwaway database (S7)
-    python scripts/verify.py all        docs, contract, api, postman, e2e (S7)
+    python scripts/verify.py mcp        the MCP server in mcp/ passes its tests over stdio, against the app on a
+                                        throwaway database (T4)
+    python scripts/verify.py all        docs, contract, api, mcp, postman, e2e (S7)
     python scripts/verify.py prod [url] the deployed app answers, the Postman collection passes against it, and a
                                         visitor gets through every page in a browser (S8)
 
@@ -42,7 +44,7 @@ TABLES = {
     "002_social_login.sql": ["oauth_accounts", "oauth_states", "oauth_attempts", "member_attempts", "email_tokens"],
     "003_api_tokens.sql": ["api_tokens"],
 }
-ACS = [*range(1, 12), *range(13, 25)]  # AC12 is kept for MCP
+ACS = range(1, 25)
 API_CALL = re.compile(r"`(GET|POST|PATCH|PUT|DELETE) (/api/[^`\s]*)`")
 
 
@@ -297,14 +299,20 @@ def e2e() -> None:
     print(f"e2e: {passed} tests pass in {len(specs)} specs")
 
 
+def mcp() -> None:
+    """The MCP server in mcp/, over stdio, against the API on a throwaway database."""
+    run("install the MCP server from its lockfile", [*NPM, "ci", "--prefix", "mcp", "--no-audit", "--no-fund"])
+    run("MCP tests", [*NPM, "--prefix", "mcp", "test"])
+
+
 def all_() -> None:
-    for step in (contract, api, postman, e2e):  # contract starts with docs
+    for step in (contract, api, mcp, postman, e2e):  # contract starts with docs
         step()
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # Cypress draws boxes that a Windows code page cannot print
-    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "postman": postman, "e2e": e2e, "all": all_, "prod": prod}
+    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "mcp": mcp, "postman": postman, "e2e": e2e, "all": all_, "prod": prod}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
     targets[sys.argv[1]]()
