@@ -10,6 +10,7 @@ A web app for a small QA team: write test cases, run them, and report what broke
 - **Runs** (regression, smoke, UAT) take a copy of the chosen cases, so later edits do not change history. Results are set with the keys P, F, B and S or with buttons. When two people test the same case, the second one sees the first one's result instead of overwriting it.
 - **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed steps are offered, and every move can be taken back.
 - **Dashboard** with the pass rate of the last runs, bugs that are not fixed yet, and who did what.
+- **AI assistants can test too.** An owner makes an API token for one project, and the [MCP server](#for-ai-assistants) lets Claude Code read the cases, record results and report bugs with it. It has no tool that deletes.
 
 Built by one person with AI coding agents. [How it was built](#how-it-was-built) says who did what.
 
@@ -25,7 +26,18 @@ npm run build
 npm run start:local     # http://localhost:4173
 ```
 
-The login page has two demo accounts, one click each. Nok is the tester and Mint the developer on two sample projects, one in English and one in Thai. The data is gone when you stop the server.
+The login page has two demo accounts, one click each. Nok is the tester and Mint the developer on two sample projects, one in English and one in Thai. The data is gone when you stop the server. "Continue with Google" and "Continue with GitHub" lead to a stand-in there, so no real account is needed.
+
+## For AI assistants
+
+`mcp/` is an MCP server that runs on your computer and calls the API with a token. Make the token on the Members page of a project (owners only), then:
+
+```bash
+npm ci --prefix mcp
+claude mcp add testdesk --env TESTDESK_URL=https://testdesk-five.vercel.app --env TESTDESK_TOKEN=<the token> -- node <path to this folder>/mcp/src/index.ts
+```
+
+Needs Node 22.18 or newer. Claude Code keeps the token in its own settings file. Nine tools: `get_project`, `list_cases`, `get_case`, `list_runs`, `get_run`, `list_bugs`, `start_run`, `record_result`, `file_bug`. What the assistant does appears in the name of the owner who made the token, and revoking the token stops it at once.
 
 ## Stack
 
@@ -35,6 +47,7 @@ The login page has two demo accounts, one click each. Nok is the tester and Mint
 | Backend | Node.js, Express 5, TypeScript |
 | Database | PostgreSQL, SQL written by hand through `pg` |
 | Contract | OpenAPI 3.1; both sides use the types generated from it |
+| Login | Password, or Google and GitHub through OAuth with PKCE, written by hand on `node:crypto` |
 | Tests | Vitest, Supertest against real Postgres, Cypress, axe |
 
 ```text
@@ -43,6 +56,7 @@ db/migrations/          schema
 server/src/             routes (HTTP) -> services (rules) -> repositories (SQL)
 server/demo/            sample data
 web/src/                the Vue app
+mcp/                    MCP server for AI assistants, a package of its own
 server/test/            integration tests
 cypress/e2e/            browser tests
 docs/                   requirements, screens, test plan (partly in Thai)
@@ -54,6 +68,8 @@ docs/                   requirements, screens, test plan (partly in Thai)
 - **Conflicts are shown, not hidden.** Every result carries a version. A save with an old version gets 409 with the current result, and the page shows whose it is and keeps your note.
 - **Filing a bug twice gives one bug.** The form sends an idempotency key, so a double click or a retry after a lost answer does not make a second report.
 - **A project you are not in does not exist.** One middleware guards every project route and answers 404, so an id cannot be used to find out what is there.
+- **An email address counts only after it was verified.** An account that somebody opened with your address and never verified becomes yours when you log in with Google or GitHub: the old password, sessions and projects no longer reach it.
+- **A token opens a short list of routes.** Everything else answers 403, so a route added later is closed to programs until somebody opens it. A request with both a cookie and a token is refused.
 - **Rate limiting lives in the database**, because serverless instances do not share memory.
 - **Pass rate = passed / (passed + failed + blocked).** Skipped and untested cases do not count. A run with nothing counted says "no results", not 0%.
 
@@ -64,6 +80,7 @@ npm run typecheck && npm run lint
 npm run test:unit                    # rules without a database
 npm run test:int                     # the API; uses TEST_DATABASE_URL, or PGlite when it is not set
 python scripts/verify.py e2e         # builds the app and runs every Cypress spec
+python scripts/verify.py mcp         # starts the MCP server and talks to it as an assistant does
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
@@ -83,13 +100,14 @@ The reviews mattered. Text typed while a save was on its way got overwritten, an
 
 ## Not included
 
-File attachments, email and password reset, Jira or GitHub sync, live updates between browsers.
+File attachments, notifications by email, password reset, Jira or GitHub sync, live updates between browsers.
 
 ## Deployment
 
 Live at https://testdesk-five.vercel.app: the pages as static files and the API as one function on Vercel, next to a Postgres on Neon, both in Singapore. A push to `main` deploys. `vercel.json` holds the routes and the security headers of the pages; the local server sends the same headers, so the browser tests run under the same Content-Security-Policy.
 
 - `npm run migrate` applies the files of `db/migrations` that the database in `DATABASE_URL` has not had yet. Run it before the push that needs them.
+- Google and GitHub logins and the verification mails switch on by themselves when their variables are set in Vercel; without them only the password form shows.
 - `python scripts/verify.py prod` runs the Postman collection and a short browser visit against the live app.
 
 ## Sample data
