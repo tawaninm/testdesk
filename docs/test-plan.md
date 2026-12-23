@@ -30,7 +30,7 @@ Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts`
 | AC13 | login ครั้งแรกของแต่ละ provider ได้บัญชีที่ยืนยันแล้วหนึ่งบัญชีกับ session; ครั้งที่สองเข้าบัญชีเดิม แม้อีเมลที่ provider เปลี่ยนหรือเลิกยืนยัน (R1) | int, e2e | `server/test/oauth.test.ts`, `cypress/e2e/social-login.cy.ts` |
 | AC14 | อีเมลที่ยืนยันแล้วตรงกับบัญชีเดิม (ไม่สนตัวพิมพ์): ผูกกับบัญชีนั้น project, รหัสผ่าน และ session เดิมยังอยู่ | int | `oauth.test.ts` |
 | AC15 | provider ไม่ยืนยันอีเมล: ไม่ผูก ไม่สร้างบัญชี ได้ `/login?oauth=unverified`; GitHub ใช้ที่อยู่ `primary` เท่านั้น | int | `oauth.test.ts` |
-| AC16 | ผูกกับบัญชีที่ไม่เคยยืนยัน: รหัสผ่าน, session และลิงก์อีเมลเดิมใช้ไม่ได้ทั้งหมด (R3) | int | `oauth.test.ts` |
+| AC16 | ผูกกับบัญชีที่ไม่เคยยืนยัน: รหัสผ่าน, session, ลิงก์อีเมล และ API token เดิมใช้ไม่ได้ทั้งหมด (R3) | int | `oauth.test.ts` |
 | AC17 | state ไม่มี, ผิด, หมดอายุ, ใช้ซ้ำ, ของอีก provider หรือมาจากเบราว์เซอร์อื่น: `/login?oauth=expired` ไม่มี session | int | `oauth.test.ts` |
 | AC18 | `next` ที่ออกนอกแอป (`//evil.test`, `/\evil.test`, `https:`, มี tab หรือขึ้นบรรทัดใหม่, `/api/...`, ยาวเกิน 2,000) ไปที่ `/`; ที่ถูกต้องยังครบทั้ง query และ hash | int | `oauth.test.ts` |
 | AC19 | บัญชีไม่มีรหัสผ่าน login ด้วยรหัส: 401 เหมือนรหัสผิดทุกตัวอักษร และใช้เวลาตรวจ hash เท่ากัน (R6) | int | `oauth.test.ts` |

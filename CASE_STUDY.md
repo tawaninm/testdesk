@@ -4,7 +4,7 @@
 |---|---|
 | What | A web app where a small QA team writes test cases, runs them and reports bugs |
 | Role | Tawan: problem, scope, design direction, approval of each step, testing by hand. AI agents: the API contract, the tests, most of the code and the reviews |
-| When | 18 to 23 December 2026 |
+| When | 18 to 24 December 2026 |
 | Built with | Vue 3, TypeScript, Pinia, Express 5, PostgreSQL, OpenAPI 3.1, Vitest, Cypress, Postman, Vercel, Neon |
 | Live | https://testdesk-five.vercel.app (demo accounts on the login page) |
 
@@ -20,6 +20,8 @@ It was also my first project with Vue and Cypress.
 - Runs of three kinds: regression, smoke and UAT. A result takes one key: P, F, B or S.
 - A bug report that starts from the failed result with the steps already filled in.
 - A dashboard with the pass rate of the last runs and the bugs that are not fixed yet.
+- Login with a password, Google or GitHub, and a mail that verifies the address.
+- API tokens for one project, and an MCP server through which an AI assistant reads cases, records results and reports bugs.
 
 ## Decisions
 
@@ -30,6 +32,8 @@ It was also my first project with Vue and Cypress.
 | Double click on "Create bug" | An idempotency key, so the second request returns the first bug | A retry after a lost answer must not file the bug twice |
 | Someone opens a project they are not in | 404, the same as for a project that does not exist | 403 would confirm that the id is real |
 | Where to count failed logins | In the database | Serverless instances do not share memory |
+| Somebody opened an account with my address before me | When I log in with Google or GitHub it becomes mine, and the old password, sessions and API tokens stop | Otherwise the first person keeps a way into an account I trust |
+| What may an AI assistant do | Read, start runs, record results, report bugs. No tool and no token deletes | Text in a case can tell an assistant to delete things. It cannot do what has no route |
 | Prisma or SQL by hand | SQL by hand | The queries can be read and discussed in the code |
 
 ## How it was built
@@ -55,9 +59,12 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 - **A bug could only move forward.** After the first deploy I pressed the wrong status and had no way back. The code followed the requirement; the requirement was wrong. Now every move can be undone, and a closed bug can be reopened.
 - **Wrong passwords could lock the demo for everybody.** The limit per email made sense for private accounts and not for a shared one. The demo accounts now have only the limit per address.
 
+- **Text could be saved in the name of somebody else.** After "Your session ended", a second person could log in in another tab, and Save on the first tab went through as them. A security review found it; now nothing is written until the same person is back.
+- **A token came back to life.** Removing an owner stopped their tokens, and adding the person again months later would have started them again. Now removal revokes them.
+
 ## Limits
 
 - No team outside the project has used it yet.
 - The demo data is shared, so a visitor can change what the next one sees.
-- No attachments, email or password reset, and no live updates between browsers.
+- No attachments, no password reset, and no live updates between browsers.
 - Smaller findings of the audit that are still open are listed in its report.

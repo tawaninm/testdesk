@@ -192,6 +192,7 @@ export async function completeOAuthLogin(
       );
       await client.query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
       await client.query("DELETE FROM email_tokens WHERE user_id = $1", [user.id]);
+      await client.query("UPDATE api_tokens SET revoked_at = now() WHERE created_by = $1 AND revoked_at IS NULL", [user.id]);
     }
 
     // Rule 3 (already verified) and Rule 4 (just verified above) both link and create a session.

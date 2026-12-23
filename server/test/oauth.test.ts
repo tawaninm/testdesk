@@ -220,6 +220,17 @@ describe("AC16 the email belongs to an account that never verified it", () => {
   });
 
   // Checking a password takes a tenth of a second, and whoever knows it can always have one check on its way
+  it("R3: an API token that the stranger made stops with everything else, and what they tested stays", async () => {
+    const { client, email } = await signup("Stranger", { verified: false });
+    const project = await newProject(client);
+    const { token } = ok<S["NewApiToken"]>(await client.post(`/projects/${project.id}/tokens`, { name: "Way back in", scope: "write" }), 201);
+    const asProgram = () => request(app).get("/api/projects").set("Authorization", `Bearer ${token}`);
+    ok(await asProgram(), 200);
+    const owner = clientOf(await loginWith("google", person(email)));
+    expectError(await asProgram(), 401, "unauthenticated");
+    expect(ok<S["ApiToken"][]>(await owner.get(`/projects/${project.id}/tokens`), 200)).toEqual([]);
+  });
+
   it("R3: a login with the old password that began before the link does not get in after it", async () => {
     const { user, email } = await signup("Stranger", { verified: false });
     let owner: Res | undefined;
