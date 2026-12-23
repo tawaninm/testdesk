@@ -38,7 +38,7 @@ describe("API tokens on the members page", () => {
         expect(token).to.match(/^td_[\w-]{43}$/);
         dialog().within(() => button("Copy").click());
         cy.get("@copied").should("have.been.calledOnceWith", token);
-        expectAnnounced("Copied");
+        dialog().contains('[aria-live="polite"]', "Copied").should("be.visible");
         asProgram(token, `/projects/${project.id}/cases`).should("equal", 200);
         dialog().within(() => button("Done").click());
         dialog().should("not.exist");
@@ -102,6 +102,7 @@ describe("API tokens on the members page", () => {
 
   it("a list that does not load, and a token that another owner revoked meanwhile", () => {
     onMembersPage((project, url) => {
+      section().should("contain.text", "No tokens yet"); // the first load is over, so it does not take the failure below
       api<S["NewApiToken"]>("POST", `/projects/${project.id}/tokens`, { name: "Gone", scope: "read" }).then(({ id }) => {
         cy.intercept({ method: "GET", url: "/api/projects/*/tokens", times: 1 }, { statusCode: 500, body: {} });
         cy.visit(url);
