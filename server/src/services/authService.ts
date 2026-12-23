@@ -7,12 +7,14 @@ import { ConflictError, RateLimitedError, UnauthenticatedError } from "../errors
 import {
   createSession,
   createUserWithSession,
+  deleteExpiredAuthRows,
   deleteLoginAttempt,
   deleteSession,
   findLiveSessionUser,
   findUserByEmail,
   getLoginAttemptStats,
   insertLoginAttempt,
+  takeSignupAttempt,
   type LoginAttemptStats,
 } from "../repositories/authRepository.ts";
 
@@ -26,6 +28,7 @@ const SESSION_MAX_AGE_SECONDS = 604_800; // 7 days
 const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
 const EMAIL_FAILURE_LIMIT = 5;
 const IP_FAILURE_LIMIT = 20;
+export const SIGNUPS_PER_IP = 20;
 
 const ARGON2_OPTIONS = {
   type: argon2.argon2id,
@@ -95,7 +98,11 @@ function computeRetryAfterSeconds(stats: LoginAttemptStats): number | null {
   }
 
   const rawSeconds = candidates.length > 0 ? Math.max(...candidates) : RATE_LIMIT_WINDOW_SECONDS;
-  return Math.min(RATE_LIMIT_WINDOW_SECONDS, Math.max(1, Math.ceil(rawSeconds)));
+  return withinWindow(rawSeconds);
+}
+
+function withinWindow(seconds: number): number {
+  return Math.min(RATE_LIMIT_WINDOW_SECONDS, Math.max(1, Math.ceil(seconds)));
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -111,7 +118,11 @@ export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, ARGON2_OPTIONS);
 }
 
-export async function signupUser(pool: Pool, input: SignupInput): Promise<AuthResult> {
+/** Every attempt counts, also one for an address that is taken: the answer 409 tells that the account exists. */
+export async function signupUser(pool: Pool, input: SignupInput, ip: string, limitPerIp: number): Promise<AuthResult> {
+  const waitSeconds = await takeSignupAttempt(pool, ip, limitPerIp);
+  if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+
   const passwordHash = await hashPassword(input.password);
   const sid = generateSessionToken();
   const sessionHash = hashSessionToken(sid);
@@ -170,6 +181,7 @@ export async function loginUser(
     const sid = generateSessionToken();
     const sessionHash = hashSessionToken(sid);
     await createSession(pool, sessionHash, user.id);
+    await deleteExpiredAuthRows(pool);
 
     return {
       user: { id: user.id, email: user.email, displayName: user.displayName },

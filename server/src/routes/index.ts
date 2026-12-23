@@ -14,6 +14,7 @@ import { createRunsRouter } from "./runs.ts";
 export interface ApiRouterDeps {
   pool: Pool;
   log: LogFn;
+  signupsPerIp: number;
 }
 
 /**
@@ -22,14 +23,14 @@ export interface ApiRouterDeps {
  *   session (401) -> membership (404) -> owner check where needed (403) -> body validation (400) -> handler.
  * Unknown routes fall through to the 404 not_found handler in app.ts.
  */
-export function createApiRouter({ pool, log }: ApiRouterDeps): Router {
+export function createApiRouter({ pool, log, signupsPerIp }: ApiRouterDeps): Router {
   const router = Router();
   const requireSession = createRequireSession(pool);
   const requireProjectMember = createRequireProjectMember(pool);
 
   // Health (C1), Auth (C2), Projects collection (C3)
   router.use(createHealthRouter(pool));
-  router.use(createAuthRouter({ pool, log, requireSession }));
+  router.use(createAuthRouter({ pool, log, requireSession, signupsPerIp }));
   router.use(createProjectsRouter({ pool, requireSession }));
 
   // All routes under /api/projects/:projectId pass through one session + membership mount.

@@ -28,6 +28,14 @@ create table login_attempts (
 create index login_attempts_email_at on login_attempts (lower(email), at);
 create index login_attempts_ip_at on login_attempts (ip, at);
 
+-- Every sign-up asked for, made or refused; limits them per IP
+create table signup_attempts (
+  id         bigint generated always as identity primary key,
+  ip         text not null,
+  at         timestamptz not null default now()
+);
+create index signup_attempts_ip_at on signup_attempts (ip, at);
+
 create table projects (
   id            uuid primary key default gen_random_uuid(),
   name          text not null check (length(name) between 1 and 120),

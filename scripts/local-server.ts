@@ -11,7 +11,7 @@ const origin = `http://localhost:${port}`;
 const db = await startThrowawayDb();
 const pool = new pg.Pool({ connectionString: db.url, max: db.poolMax });
 await seedDemo(pool);
-const api = createApp({ pool, origin });
+const api = createApp({ pool, origin, signupsPerIp: Infinity });
 
 const app = express();
 app.use((req, res, next) => (req.path.startsWith("/api/") ? api(req, res) : next()));

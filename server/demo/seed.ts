@@ -15,12 +15,17 @@ const RESULTS: Record<string, S["Result"]> = { P: "pass", F: "fail", B: "blocked
 const MINUTES_PER_ACTION = 4;
 
 /**
- * Puts the demo accounts and their projects back as they are in content.ts. Everything the demo accounts own is
- * replaced; everybody else's projects stay. Safe to run again, also after a run that broke off halfway.
+ * Puts the demo accounts and their projects back as they are in content.ts. Everything the demo accounts own
+ * alone is replaced. A project with another owner stays, without the demo accounts: anybody can add them to one. Safe to run again, also after a run that broke off halfway.
  */
 export async function seedDemo(pool: Pool): Promise<void> {
   const people = await resetUsers(pool);
-  await pool.query("delete from projects where created_by = any($1) or id = any($2)", [people, DEMO_PROJECTS.map((p) => p.id)]);
+  await pool.query(
+    `delete from projects p where id = any($2) or created_by = any($1)
+       and not exists (select from members m where m.project_id = p.id and m.role = 'owner' and m.user_id <> all($1))`,
+    [people, DEMO_PROJECTS.map((p) => p.id)],
+  );
+  await pool.query("delete from members where user_id = any($1)", [people]);
   for (const project of DEMO_PROJECTS) await seedProject(pool, project, people);
 }
 

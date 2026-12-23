@@ -1,4 +1,5 @@
-import type { ErrorRequestHandler, RequestHandler } from "express";
+import type { ErrorRequestHandler, Request, RequestHandler } from "express";
+import type { LogFn } from "../app.ts";
 import {
   AppError,
   InvalidJsonError,
@@ -28,7 +29,20 @@ export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(new NotFoundError());
 };
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+/** A 4xx that Express or the body parser raises itself: a broken escape in the path, an unknown charset or encoding. */
+function frameworkClientError(err: unknown): number | null {
+  const status = err instanceof Error ? (err as BodyParserError).status : null;
+  return typeof status === "number" && status >= 400 && status < 500 ? status : null;
+}
+
+/** Only what helps to find the cause: no query string, body, cookie or SQL parameters. */
+function logFailure(log: LogFn, req: Request, status: number, err: unknown): void {
+  const { name, code, message, stack, cause } = (err ?? {}) as Error & { code?: string };
+  const reason = cause instanceof Error ? cause.message : undefined;
+  log(JSON.stringify({ event: "request_failed", method: req.method, path: req.originalUrl.split("?")[0], status, name, code, message, reason, stack, at: new Date().toISOString() }));
+}
+
+export const createErrorHandler = (log: LogFn): ErrorRequestHandler => (err, req, res, next) => {
   if (res.headersSent) {
     next(err);
     return;
@@ -47,6 +61,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   }
 
   if (err instanceof AppError) {
+    if (err.status >= 500) logFailure(log, req, err.status, err);
     if (err.headers) {
       for (const [key, value] of Object.entries(err.headers)) {
         res.setHeader(key, value);
@@ -57,10 +72,18 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     return;
   }
 
+  const clientError = frameworkClientError(err);
+  if (clientError !== null) {
+    res.status(clientError).json(formatErrorBody("bad_request", "The request could not be read"));
+    return;
+  }
+
   if (isDatabaseUnavailableError(err)) {
+    logFailure(log, req, 503, err);
     res.status(503).json(formatErrorBody("service_unavailable", "Service temporarily unavailable"));
     return;
   }
 
+  logFailure(log, req, 500, err);
   res.status(500).json(formatErrorBody("internal_error", "Internal server error"));
 };

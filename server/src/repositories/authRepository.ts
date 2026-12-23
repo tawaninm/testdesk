@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { withTransaction } from "./projectRepository.ts";
 
 export interface UserRow {
   id: string;
@@ -32,9 +33,7 @@ export async function createUserWithSession(
   pool: Pool,
   input: CreateUserWithSessionInput,
 ): Promise<UserRow> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(pool, async (client) => {
     const userResult = await client.query<UserRow>(
       `INSERT INTO users (email, password_hash, display_name)
        VALUES ($1, $2, $3)
@@ -51,18 +50,8 @@ export async function createUserWithSession(
        VALUES ($1, $2, now() + interval '7 days')`,
       [input.sessionHash, user.id],
     );
-    await client.query("COMMIT");
     return user;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // Preserve the original failure (e.g. dropped connection or unique violation).
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function findUserByEmail(pool: Pool, email: string): Promise<UserWithPasswordRow | null> {
@@ -148,6 +137,33 @@ export async function getLoginAttemptStats(
     ipCount: row?.ipCount ?? 0,
     ipRetrySecs: row?.ipRetrySecs === null || row?.ipRetrySecs === undefined ? null : Number(row.ipRetrySecs),
   };
+}
+
+/**
+ * Takes one of the sign-ups an IP may ask for in 15 minutes. Returns null when it got one, otherwise the seconds
+ * until the next is free. One request per IP at a time, so a burst gets exactly the limit.
+ */
+export async function takeSignupAttempt(pool: Pool, ip: string, limit: number): Promise<number | null> {
+  return withTransaction(pool, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('signup ' || $1))", [ip]);
+    await client.query("DELETE FROM signup_attempts WHERE at < now() - interval '15 minutes'");
+    const result = await client.query<{ count: number; retrySecs: number | string }>(
+      `SELECT count(*)::int AS count,
+              coalesce(extract(epoch FROM (min(at) + interval '15 minutes' - now())), 0) AS "retrySecs"
+       FROM signup_attempts WHERE ip = $1`,
+      [ip],
+    );
+    const { count, retrySecs } = result.rows[0]!;
+    if (count >= limit) return Number(retrySecs);
+    await client.query("INSERT INTO signup_attempts (ip) VALUES ($1)", [ip]);
+    return null;
+  });
+}
+
+/** What log-in no longer needs: sessions that have ended, and attempts older than the 15 minutes that are counted. */
+export async function deleteExpiredAuthRows(pool: Pool): Promise<void> {
+  await pool.query("DELETE FROM sessions WHERE expires_at < now()");
+  await pool.query("DELETE FROM login_attempts WHERE at < now() - interval '15 minutes'");
 }
 
 export async function insertLoginAttempt(pool: Pool, email: string, ip: string): Promise<string> {

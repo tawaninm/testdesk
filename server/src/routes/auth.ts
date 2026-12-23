@@ -17,13 +17,14 @@ export interface AuthRouterDeps {
   pool: Pool;
   log: LogFn;
   requireSession: RequestHandler;
+  signupsPerIp: number;
 }
 
-export function createAuthRouter({ pool, log, requireSession }: AuthRouterDeps): Router {
+export function createAuthRouter({ pool, log, requireSession, signupsPerIp }: AuthRouterDeps): Router {
   const router = Router();
 
   router.post("/auth/signup", validateBody("post", "/auth/signup"), async (req, res) => {
-    const { user, sid } = await signupUser(pool, req.body as SignupInput);
+    const { user, sid } = await signupUser(pool, req.body as SignupInput, req.ip ?? "unknown", signupsPerIp);
     res.setHeader("Set-Cookie", formatSessionCookie(sid));
     res.status(201).json(user);
   });

@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { components } from "../../../shared/api.ts";
+import { isDatabaseUnavailableError } from "../errors.ts";
 
 export type Role = components["schemas"]["Role"];
 export type BugStatus = components["schemas"]["BugStatus"];
@@ -55,20 +56,25 @@ export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
     await client.query("COMMIT");
     return result;
   } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // Preserve the original failure.
+    // A connection that is lost or silent is thrown away; closing it rolls the transaction back.
+    broken = isDatabaseUnavailableError(err);
+    if (!broken) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        broken = true; // and preserve the original failure
+      }
     }
     throw err;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
 

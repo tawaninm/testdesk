@@ -233,14 +233,19 @@ function extractFields(errors: ErrorObject[] | null | undefined): ErrorFields {
   return fields;
 }
 
-const NUL_MESSAGE = "must not contain NUL character";
+const UNSTORABLE_MESSAGE = "must not contain NUL characters or broken Unicode";
 
-function containsNul(root: unknown): boolean {
+/** Postgres text refuses NUL, and its JSON refuses half of a surrogate pair. */
+function isUnstorable(text: string): boolean {
+  return text.includes("\u0000") || /\p{Surrogate}/u.test(text);
+}
+
+function hasUnstorable(root: unknown): boolean {
   const stack: unknown[] = [root];
   while (stack.length > 0) {
     const current = stack.pop();
     if (typeof current === "string") {
-      if (current.includes("\u0000")) return true;
+      if (isUnstorable(current)) return true;
       continue;
     }
     if (Array.isArray(current)) {
@@ -249,7 +254,7 @@ function containsNul(root: unknown): boolean {
     }
     if (current !== null && typeof current === "object") {
       for (const [k, v] of Object.entries(current)) {
-        if (k.includes("\u0000")) return true;
+        if (isUnstorable(k)) return true;
         stack.push(v);
       }
     }
@@ -257,15 +262,15 @@ function containsNul(root: unknown): boolean {
   return false;
 }
 
-function collectBodyNulFields(root: unknown, fields: ErrorFields): void {
+function collectUnstorableFields(root: unknown, fields: ErrorFields): void {
   const stack: Array<{ value: unknown; path: string }> = [{ value: root, path: "" }];
   while (stack.length > 0) {
     const frame = stack.pop()!;
     const { value, path } = frame;
 
     if (typeof value === "string") {
-      if (value.includes("\u0000")) {
-        fields[path || "body"] ??= NUL_MESSAGE;
+      if (isUnstorable(value)) {
+        fields[path || "body"] ??= UNSTORABLE_MESSAGE;
       }
       continue;
     }
@@ -283,8 +288,8 @@ function collectBodyNulFields(root: unknown, fields: ErrorFields): void {
       for (let i = entries.length - 1; i >= 0; i--) {
         const [key, nested] = entries[i]!;
         const nextPath = path ? `${path}.${key}` : key;
-        if (key.includes("\u0000")) {
-          fields[nextPath] ??= NUL_MESSAGE;
+        if (isUnstorable(key)) {
+          fields[nextPath] ??= UNSTORABLE_MESSAGE;
         }
         stack.push({ value: nested, path: nextPath });
       }
@@ -293,21 +298,20 @@ function collectBodyNulFields(root: unknown, fields: ErrorFields): void {
 }
 
 /**
- * Global NUL-byte guard for all API routes. Postgres `text` columns cannot store `\u0000`,
- * so any string in `req.body` (at any depth) or `req.query` containing `\u0000` is rejected
- * with 400 `validation_failed` naming every offending field.
+ * Global guard for all API routes against text that Postgres cannot store. Any such string in
+ * `req.body` (at any depth) or `req.query` is rejected with 400 `validation_failed` naming every offending field.
  */
-export const rejectNulInput: RequestHandler = (req, _res, next) => {
+export const rejectUnstorableText: RequestHandler = (req, _res, next) => {
   const fields: ErrorFields = {};
 
   if (req.body !== undefined) {
-    collectBodyNulFields(req.body, fields);
+    collectUnstorableFields(req.body, fields);
   }
 
   if (req.query && typeof req.query === "object") {
     for (const [key, value] of Object.entries(req.query)) {
-      if (key.includes("\u0000") || containsNul(value)) {
-        fields[key] ??= NUL_MESSAGE;
+      if (isUnstorable(key) || hasUnstorable(value)) {
+        fields[key] ??= UNSTORABLE_MESSAGE;
       }
     }
   }

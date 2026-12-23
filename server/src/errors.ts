@@ -108,9 +108,11 @@ const DB_UNAVAILABLE_CODES = new Set([
   "ENETUNREACH",
   "ENOTFOUND",
   "EPIPE",
+  "53300", // too_many_connections
+  "57014", // query_canceled, also by a statement timeout
 ]);
 
-const DB_UNAVAILABLE_MESSAGE = /timeout exceeded when trying to connect|connection terminated|cannot use a pool after calling end/i;
+const DB_UNAVAILABLE_MESSAGE = /timeout exceeded when trying to connect|query read timeout|connection terminated|cannot use a pool after calling end/i;
 
 export function isDatabaseUnavailableError(err: unknown, seen = new Set<unknown>()): boolean {
   if (!err || typeof err !== "object" || seen.has(err)) return false;

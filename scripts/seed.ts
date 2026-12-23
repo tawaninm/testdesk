@@ -1,5 +1,5 @@
 // Puts the demo accounts and their projects back as they were: npm run seed
-// DATABASE_URL says where. Everything the two demo accounts own there is replaced; other accounts are not touched.
+// DATABASE_URL says where. Everything the two demo accounts own there alone is replaced; other accounts and their projects are not touched.
 import pg from "pg";
 import { DEMO_USERS } from "../shared/demo.ts";
 import { seedDemo } from "../server/demo/seed.ts";
