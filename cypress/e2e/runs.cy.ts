@@ -433,3 +433,182 @@ describe("runs at every width", () => {
     });
   });
 });
+
+describe("found in review", () => {
+  const inView = (height: number) => ($el: JQuery<HTMLElement>) => {
+    const { top, bottom } = $el[0]!.getBoundingClientRect();
+    expect(top >= 0 && bottom <= height, `on screen (${Math.round(top)} to ${Math.round(bottom)} of ${height})`).to.equal(true);
+  };
+  const saveUrl = (project: S["Project"], run: S["RunDetail"], n: number) => `/api/projects/${project.id}/runs/${run.id}/cases/${run.cases[n - 1]!.id}`;
+
+  // Moving the page back while the next result is being given would put that result on the wrong case.
+  it("a late conflict names its case and leaves the tester where they are", () => {
+    withRun(["One", "Two", "Three"], (run, url, project) => {
+      cy.visit(url);
+      current("One");
+      setByApi(project, run, 1, { result: "blocked", note: "bank is down", version: 0 });
+      cy.intercept("PATCH", saveUrl(project, run, 1), slow).as("late");
+      resultButton("Pass").click();
+      current("Two");
+      resultButton("Pass").click();
+      current("Three");
+      cy.wait("@late");
+      expectAnnounced(/One.*blocked/i);
+      stopIs(1, /blocked/i);
+      current("Three");
+    });
+  });
+
+  it("a late failure to save names its case and leaves the tester where they are", () => {
+    withRun(["One", "Two", "Three"], (run, url, project) => {
+      cy.visit(url);
+      current("One");
+      cy.intercept("PATCH", saveUrl(project, run, 1), { delay: 1500, statusCode: 503, body: { error: { code: "unavailable", message: "x" } } }).as("late");
+      resultButton("Pass").click();
+      current("Two");
+      resultButton("Pass").click();
+      current("Three");
+      cy.wait("@late");
+      expectAnnounced(/One.*try again/i);
+      stopIs(1, /untested/i);
+      current("Three");
+    });
+  });
+
+  it("closing a run does not drop a typed note in silence", () => {
+    withRun(["One", "Two"], (_run, url) => {
+      cy.visit(url);
+      field("Note").type("typed for ten minutes");
+      button("Close run").click();
+      cy.get("dialog[open]").should("contain.text", "unsaved note").within(() => button("Close run").click());
+      cy.contains("main", "This run is closed").should("be.visible");
+      cy.contains("main section", "Not saved").should("contain.text", "typed for ten minutes");
+    });
+  });
+
+  it("a note typed while somebody else closed the run can still be copied", () => {
+    withRun(["One", "Two"], (run, url, project) => {
+      cy.visit(url);
+      field("Note").type("typed for ten minutes");
+      api("POST", `/projects/${project.id}/runs/${run.id}/close`);
+      resultButton("Fail").click();
+      cy.contains("main", "This run is closed").should("be.visible");
+      cy.contains("main section", "Not saved").should("contain.text", "typed for ten minutes");
+    });
+  });
+
+  it("Undo keeps a note that was typed after the result", () => {
+    withRun(["One", "Two"], (_run, url) => {
+      cy.visit(url);
+      resultButton("Fail").click();
+      stopIs(1, /failed/i);
+      field("Note").type("not lost");
+      button("Undo").click();
+      stopIs(1, /untested/i);
+      field("Note").should("have.value", "not lost");
+    });
+  });
+
+  it("after saving the note of a passed case the focus stays in the note", () => {
+    withRun(["One", "Two"], (_run, url) => {
+      cy.visit(url);
+      resultButton("Pass").click();
+      stop(1).click();
+      current("One");
+      field("Note").type("slow, but fine");
+      button("Save note").focus().click();
+      expectAnnounced(/note saved/i);
+      field("Note").should("have.focus");
+    });
+  });
+
+  it("on a laptop the result buttons, what was just done and Undo are on screen without scrolling", () => {
+    withRun(["One", "Two"], (run, url, project) => {
+      cy.viewport(1280, 720);
+      cy.visit(url);
+      current("One");
+      cy.get('[role="group"][aria-label="Result"]').should(inView(720));
+      press("p");
+      current("Two");
+      cy.contains('[aria-live="polite"]', /One passed/).should(inView(720));
+      button("Undo").should(inView(720));
+      cy.intercept("PATCH", saveUrl(project, run, 2), { statusCode: 503, body: { error: { code: "unavailable", message: "x" } } });
+      press("p");
+      cy.contains('[aria-live="polite"]', /Two.*try again/).should(inView(720));
+    });
+  });
+
+  it("after Fail the note and Create bug stand above the result buttons, not under them", () => {
+    withRun(["One", "Two"], (_run, url) => {
+      for (const [width, height] of [[1280, 720], [820, 900], [375, 700]] as const) {
+        cy.viewport(width, height);
+        cy.visit(url);
+        current("One");
+        press("f");
+        cy.contains("main a", "Create bug").should(($link) => {
+          const sign = Cypress.$('[role="group"][aria-label="Result"]')[0]!.getBoundingClientRect();
+          const link = $link[0]!.getBoundingClientRect();
+          expect(link.top >= 0 && link.bottom <= sign.top, `link ends at ${link.bottom}, buttons start at ${sign.top}`).to.equal(true);
+        });
+        button("Undo").click();
+        stopIs(1, /untested/i);
+      }
+    });
+  });
+
+  it("the next case starts at its title, and its stop stays on screen", () => {
+    withRun(Array.from({ length: 14 }, (_, i) => `Case ${i + 1}`), (_run, url) => {
+      cy.viewport(1280, 520);
+      cy.visit(url);
+      current("Case 1");
+      resultButton("Pass").scrollIntoView().click();
+      cy.contains("main h2", "Case 2").should(inView(520));
+      for (let i = 0; i < 10; i++) press("{rightArrow}");
+      cy.contains("main h2", "Case 12").should(inView(520));
+      stop(12).should(inView(520));
+      cy.viewport(375, 700);
+      cy.scrollTo("bottom");
+      stop(14).click();
+      cy.contains("main h2", "Case 14").should(inView(700));
+    });
+  });
+
+  it("Enter in the case search searches; it does not start the run", () => {
+    signup();
+    newProject().then((project) => {
+      newCases(project.id, ["First", "Second"], ([id]) => {
+        cy.intercept("POST", `/api/projects/${project.id}/runs`, cy.spy().as("create"));
+        cy.visit(`/projects/${project.id}/runs/new?cases=${id}`);
+        cy.get('main ul[aria-label="Cases in the new run"] li').should("have.length", 1);
+        field("Name").type("Too early");
+        field("Add cases").type("sec{enter}");
+        cy.get('button[aria-label="Add Second"]').should("be.visible");
+        cy.get("@create").should("not.have.been.called");
+      });
+    });
+  });
+
+  it("Start run waits for the cases from the link", () => {
+    signup();
+    newProject().then((project) => {
+      newCases(project.id, ["Slow to load"], ([id]) => {
+        cy.intercept("GET", `/api/projects/${project.id}/cases/${id}`, slow);
+        cy.visit(`/projects/${project.id}/runs/new?cases=${id}`);
+        field("Name").type("Quick");
+        button("Start run").click();
+        cy.contains("main h1", "Quick").should("be.visible");
+        cy.get("main").should("contain.text", "1 left");
+      });
+    });
+  });
+
+  it("does not round a run with a failure up to 100%", () => {
+    withRun(["One"], (_run, _url, project) => {
+      cy.intercept("GET", `/api/projects/${project.id}/runs*`, (req) => {
+        req.continue((res) => { (res.body as { items: S["RunSummary"][] }).items[0]!.passRate = 299 / 300; });
+      });
+      cy.visit(`/projects/${project.id}/runs`);
+      cy.contains("main tr", "Sprint 12").should("contain.text", "99%").and("not.contain.text", "100%");
+    });
+  });
+});
