@@ -13,7 +13,7 @@ declare module "express-serve-static-core" {
   }
 }
 
-function readCookie(cookieHeader: string | undefined, name: string): string | null {
+export function readCookie(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(";")) {
     const eq = part.indexOf("=");

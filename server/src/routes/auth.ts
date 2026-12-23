@@ -1,7 +1,8 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
 import type { LogFn } from "../app.ts";
-import { AppError, UnauthenticatedError } from "../errors.ts";
+import { AppError, NotFoundError, UnauthenticatedError } from "../errors.ts";
+import { readCookie } from "../middleware/session.ts";
 import { validateBody } from "../middleware/validateBody.ts";
 import {
   formatClearSessionCookie,
@@ -12,16 +13,37 @@ import {
   type LoginInput,
   type SignupInput,
 } from "../services/authService.ts";
+import {
+  OAUTH_COOKIE_NAME,
+  finishOAuthLogin,
+  formatClearOAuthCookie,
+  listConfiguredProviders,
+  resolveProvider,
+  startOAuthLogin,
+  type ConfiguredProviders,
+} from "../services/oauthService.ts";
 
 export interface AuthRouterDeps {
   pool: Pool;
   log: LogFn;
+  origin: string;
   requireSession: RequestHandler;
   signupsPerIp: number;
+  providers: ConfiguredProviders;
+  oauthPerIp: number;
 }
 
-export function createAuthRouter({ pool, log, requireSession, signupsPerIp }: AuthRouterDeps): Router {
+export function createAuthRouter({
+  pool,
+  log,
+  origin,
+  requireSession,
+  signupsPerIp,
+  providers,
+  oauthPerIp,
+}: AuthRouterDeps): Router {
   const router = Router();
+  const oauthCtx = { pool, log, origin, oauthPerIp };
 
   router.post("/auth/signup", validateBody("post", "/auth/signup"), async (req, res) => {
     const { user, sid } = await signupUser(pool, req.body as SignupInput, req.ip ?? "unknown", signupsPerIp);
@@ -52,11 +74,41 @@ export function createAuthRouter({ pool, log, requireSession, signupsPerIp }: Au
     res.status(200).json(req.user);
   });
 
-  // In the contract, not built yet (L3, L4)
+  router.get("/auth/providers", (_req, res) => {
+    res.status(200).json({ providers: listConfiguredProviders(providers) });
+  });
+
+  router.get("/auth/oauth/:provider/start", async (req, res) => {
+    const found = resolveProvider(providers, req.params.provider);
+    if (!found) {
+      throw new NotFoundError();
+    }
+    const result = await startOAuthLogin(oauthCtx, found.provider, found.client, req.query.next, req.ip ?? "unknown");
+    if (result.cookie) {
+      res.setHeader("Set-Cookie", result.cookie);
+    }
+    res.redirect(302, result.location);
+  });
+
+  router.get("/auth/oauth/:provider/callback", async (req, res) => {
+    const found = resolveProvider(providers, req.params.provider);
+    if (!found) {
+      throw new NotFoundError();
+    }
+    const result = await finishOAuthLogin(oauthCtx, found.provider, found.client, {
+      query: { state: req.query.state, code: req.query.code, error: req.query.error },
+      verifier: readCookie(req.headers.cookie, OAUTH_COOKIE_NAME),
+      ip: req.ip ?? "unknown",
+    });
+    const cookies = result.sid
+      ? [formatSessionCookie(result.sid), formatClearOAuthCookie()]
+      : formatClearOAuthCookie();
+    res.setHeader("Set-Cookie", cookies);
+    res.redirect(302, result.location);
+  });
+
+  // In the contract, not built yet (L4)
   const notBuilt: RequestHandler = (_req, _res, next) => next(new AppError(501, "not_implemented", "Not built yet"));
-  router.get("/auth/providers", notBuilt);
-  router.get("/auth/oauth/:provider/start", notBuilt);
-  router.get("/auth/oauth/:provider/callback", notBuilt);
   router.post("/auth/verify-email", notBuilt);
   router.post("/auth/verify-email/resend", notBuilt);
 

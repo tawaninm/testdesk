@@ -52,7 +52,7 @@ export function hashSessionToken(sid: string): Buffer {
   return createHash("sha256").update(sid).digest();
 }
 
-function generateSessionToken(): string {
+export function generateSessionToken(): string {
   return randomBytes(SESSION_TOKEN_BYTES).toString("base64url");
 }
 
@@ -164,11 +164,11 @@ export async function loginUser(
 
     const user = await findUserByEmail(pool, input.email);
     const passwordMatches = await argon2.verify(
-      user ? user.passwordHash : DUMMY_PASSWORD_HASH,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
       input.password,
     );
 
-    if (!user || !passwordMatches) {
+    if (!user || user.passwordHash === null || !passwordMatches) {
       keepAttempt = true;
       emitFailedLoginLog(log, input.email, ip);
       throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE, "invalid_credentials");

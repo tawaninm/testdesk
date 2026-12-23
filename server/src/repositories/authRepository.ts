@@ -9,7 +9,7 @@ export interface UserRow {
 }
 
 export interface UserWithPasswordRow extends UserRow {
-  passwordHash: string;
+  passwordHash: string | null;
 }
 
 export interface LoginAttemptStats {
