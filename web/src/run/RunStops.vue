@@ -22,6 +22,11 @@ function focusCurrent(): void {
   root.value?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
 }
 
+/** Scrolls just enough to have the current stop on screen. */
+function showCurrent(): void {
+  root.value?.querySelector('button[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
 function placeOf(index: number): { left: string; top: string } | undefined {
   const point = props.places?.[index];
   return point && { left: `${point[0]}px`, top: `${point[1]}px` };
@@ -36,7 +41,7 @@ watch(
   },
 );
 
-defineExpose({ focusCurrent });
+defineExpose({ focusCurrent, showCurrent });
 </script>
 
 <template>

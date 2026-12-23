@@ -64,6 +64,7 @@ const submitting = ref(false);
 let createInFlight = false;
 let left = false;
 
+let prefill: Promise<void> = Promise.resolve();
 let prefillToken = 0;
 let searchToken = 0;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -186,7 +187,7 @@ watch(
       searchHits.value = [];
       hasSearched.value = false;
     }
-    void loadPrefillCases();
+    prefill = loadPrefillCases();
   },
   { immediate: true },
 );
@@ -240,6 +241,12 @@ function handleSearchInput(): void {
   }, SEARCH_DEBOUNCE_MS);
 }
 
+/** Enter in the search field searches at once; without this it would submit the form and start the run. */
+function searchNow(): void {
+  clearSearchTimer();
+  void runCaseSearch(searchQuery.value);
+}
+
 async function addCase(tc: TestCase, hitIndex: number): Promise<void> {
   if (chosenIdSet.value.has(tc.id)) return;
   if (chosenCases.value.length >= MAX_CASES) {
@@ -276,6 +283,25 @@ async function removeCase(index: number): Promise<void> {
 async function handleSubmit(event: Event): Promise<void> {
   if (createInFlight || !projectId.value) return;
   const form = event.currentTarget;
+  createInFlight = true;
+  submitting.value = true;
+  try {
+    // The cases from the link belong to this run, so it cannot start before they are here
+    const hadToWait = loadingPrefill.value;
+    await prefill;
+    if (left) return;
+    if (hadToWait && (missingPrefillCount.value > 0 || prefillError.value)) {
+      formAlert.value = "Not every case from the link is here. Check the list, then start the run.";
+      return;
+    }
+    await createRun(form);
+  } finally {
+    createInFlight = false;
+    submitting.value = false;
+  }
+}
+
+async function createRun(form: EventTarget | null): Promise<void> {
   formAlert.value = "";
   nameError.value = undefined;
   casesError.value = "";
@@ -301,8 +327,6 @@ async function handleSubmit(event: Event): Promise<void> {
     return;
   }
 
-  createInFlight = true;
-  submitting.value = true;
   const pid = projectId.value;
   try {
     const created = await api.createRun(pid, {
@@ -330,13 +354,8 @@ async function handleSubmit(event: Event): Promise<void> {
         }
         return;
       }
-      formAlert.value = "Could not start run. Please try again.";
-    } else {
-      formAlert.value = "Could not start run. Please try again.";
     }
-  } finally {
-    createInFlight = false;
-    submitting.value = false;
+    formAlert.value = "Could not start run. Please try again.";
   }
 }
 
@@ -455,6 +474,7 @@ onBeforeUnmount(() => {
               maxlength="200"
               class="input"
               @input="handleSearchInput"
+              @keydown.enter.prevent="searchNow"
             />
           </template>
         </FormField>

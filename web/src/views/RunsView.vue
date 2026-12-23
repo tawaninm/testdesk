@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from "vue-router";
-import { api, ApiError, type ResultCounts, type RunSummary } from "../api/client.ts";
+import { api, ApiError, type RunSummary } from "../api/client.ts";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
+import { countsInWords, wholePercent } from "../run/results.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -51,18 +52,8 @@ function formatDate(iso: string): string {
   return dateFormatter.format(new Date(iso));
 }
 
-function formatCounts(counts: ResultCounts): string {
-  const parts: string[] = [];
-  if (counts.pass > 0) parts.push(`${counts.pass} passed`);
-  if (counts.fail > 0) parts.push(`${counts.fail} failed`);
-  if (counts.blocked > 0) parts.push(`${counts.blocked} blocked`);
-  if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
-  if (counts.untested > 0) parts.push(`${counts.untested} untested`);
-  return parts.join(", ");
-}
-
 function formatPassRate(rate: number | null): string {
-  return rate === null ? "no results" : `${Math.round(rate * 100)}%`;
+  return rate === null ? "no results" : `${wholePercent(rate)}%`;
 }
 
 function runPath(runId: string): string {
@@ -161,7 +152,7 @@ watch(
         >
           <template #cell-name="{ row }">
             <RouterLink :to="runPath(row.id)" class="run-title">{{ row.name }}</RouterLink>
-            <span v-if="formatCounts(row.counts)" class="run-counts muted">{{ formatCounts(row.counts) }}</span>
+            <span class="run-counts muted">{{ countsInWords(row.counts) }}</span>
           </template>
 
           <template #cell-passRate="{ row }">

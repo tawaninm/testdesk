@@ -25,6 +25,7 @@ import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import ResultButtons from "../run/ResultButtons.vue";
 import {
+  countsInWords,
   nextUntested,
   passRate,
   RESULT_LABEL,
@@ -60,6 +61,9 @@ interface CaseState {
   saving: boolean;
   conflict: ConflictNotice | null;
 }
+
+/** `stale`: the page is gone or shows another run, so the answer does not matter any more. */
+type SaveOutcome = "saved" | "conflict" | "closed" | "failed" | "stale";
 
 interface UndoEntry {
   caseId: string;
@@ -130,13 +134,15 @@ const keepEditingRef = ref<HTMLButtonElement | null>(null);
 let pendingDiscardResolve: ((discard: boolean) => void) | null = null;
 let allowLeaveOnce = false;
 
+const casePanelRef = ref<HTMLElement | null>(null);
 const runHeadingRef = ref<HTMLHeadingElement | null>(null);
 const caseHeadingRef = ref<HTMLHeadingElement | null>(null);
 const doneHeadingRef = ref<HTMLHeadingElement | null>(null);
+const failActionsRef = ref<HTMLElement | null>(null);
 const noteTextareaRef = ref<HTMLTextAreaElement | null>(null);
 const stopsRef = ref<InstanceType<typeof RunStops> | null>(null);
 
-const inFlightByCase = new Map<string, Promise<void>>();
+const inFlightByCase = new Map<string, Promise<SaveOutcome>>();
 let loadToken = 0;
 let navigationSeq = 0;
 let unmounted = false;
@@ -148,6 +154,8 @@ const currentCase = computed<CaseState | null>(() => {
   if (idx === null) return null;
   return caseStates.value[idx] ?? null;
 });
+
+const hasSign = computed(() => !isClosed.value && currentCase.value !== null);
 
 const stopItems = computed<RunStop[]>(() =>
   caseStates.value.map((c, idx) => ({
@@ -164,17 +172,9 @@ const untestedCount = computed(
 const rate = computed(() => passRate(caseStates.value.map((c) => c.result)));
 
 const summaryCountsText = computed(() => {
-  const counts = { pass: 0, fail: 0, blocked: 0, skipped: 0, untested: 0 };
-  for (const c of caseStates.value) {
-    counts[c.result] += 1;
-  }
-  const parts: string[] = [];
-  if (counts.pass > 0) parts.push(`${counts.pass} passed`);
-  if (counts.fail > 0) parts.push(`${counts.fail} failed`);
-  if (counts.blocked > 0) parts.push(`${counts.blocked} blocked`);
-  if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
-  if (counts.untested > 0) parts.push(`${counts.untested} untested`);
-  return parts.join(", ");
+  const counts: Record<Result, number> = { pass: 0, fail: 0, blocked: 0, skipped: 0, untested: 0 };
+  for (const c of caseStates.value) counts[c.result] += 1;
+  return countsInWords(counts);
 });
 
 const hasUnsavedNotes = computed(
@@ -255,7 +255,12 @@ function applyRunDetail(detail: RunDetail, preserveCurrentCaseId?: string | null
   runType.value = detail.type;
   runStatus.value = detail.status;
   runCreatedBy.value = detail.createdBy;
-  caseStates.value = detail.cases.map(toCaseState);
+  // A note that was typed but not saved stays with its case, also when the run turns out to be closed
+  const typed = new Map(caseStates.value.filter((c) => c.noteDraft !== c.savedNote).map((c) => [c.id, c.noteDraft]));
+  caseStates.value = detail.cases.map((rc) => {
+    const c = toCaseState(rc);
+    return { ...c, noteDraft: typed.get(c.id) ?? c.noteDraft };
+  });
 
   const requestedId =
     preserveCurrentCaseId !== undefined
@@ -312,6 +317,23 @@ watch(
       currentIndex.value = idx;
     }
   },
+);
+
+/** A new case starts at its title, with its stop on screen. */
+watch(
+  () => currentCase.value?.id,
+  () => {
+    const panel = casePanelRef.value;
+    const title = caseHeadingRef.value;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    if (getComputedStyle(panel).position === "sticky") {
+      stopsRef.value?.showCurrent();
+    } else if (title && title.getBoundingClientRect().top < 0) {
+      title.scrollIntoView({ block: "start" });
+    }
+  },
+  { flush: "post" },
 );
 
 async function loadRun(preserveCurrentCaseId?: string | null): Promise<void> {
@@ -394,249 +416,116 @@ async function handleRunClosedConflict(): Promise<void> {
   await loadRun(keepId);
 }
 
-function trackInFlight(caseId: string, work: Promise<void>): Promise<void> {
-  inFlightByCase.set(caseId, work);
-  void work.finally(() => {
-    if (inFlightByCase.get(caseId) === work) {
-      inFlightByCase.delete(caseId);
+/** Sends one result with its note. The answer lands on this case, wherever the tester is by then. */
+function save(c: CaseState, result: Result, note: string): Promise<SaveOutcome> {
+  const token = loadToken;
+  const before = c.savedResult;
+  c.result = result;
+  c.saving = true;
+  c.conflict = null;
+
+  const work = (async (): Promise<SaveOutcome> => {
+    try {
+      const saved = await api.setResult(projectId.value, runId.value, c.id, { result, note, version: c.version });
+      if (token !== loadToken || unmounted) return "stale";
+      if (c.noteDraft === note) c.noteDraft = saved.note;
+      c.result = saved.result;
+      c.savedResult = saved.result;
+      c.savedNote = saved.note;
+      c.version = saved.version;
+      c.updatedBy = saved.updatedBy;
+      c.updatedAt = saved.updatedAt;
+      c.bugIds = saved.bugIds ?? c.bugIds;
+      return "saved";
+    } catch (err) {
+      if (token !== loadToken || unmounted) return "stale";
+      if (err instanceof ApiError && err.status === 401) return "stale";
+      if (err instanceof ApiError && err.code === "version_conflict" && err.current) {
+        applyConflict(c, err.current);
+        return "conflict";
+      }
+      c.result = before;
+      if (err instanceof ApiError && err.code === "run_closed") {
+        await handleRunClosedConflict();
+        return "closed";
+      }
+      return "failed";
+    } finally {
+      c.saving = false;
+      inFlightByCase.delete(c.id);
     }
-  });
+  })();
+  inFlightByCase.set(c.id, work);
   return work;
 }
 
 async function setCaseResult(index: number, newResult: SetResult): Promise<void> {
-  if (isClosed.value) return;
   const c = caseStates.value[index];
-  if (!c || c.saving) return;
+  if (isClosed.value || !c || c.saving) return;
 
-  const pid = projectId.value;
-  const rid = runId.value;
-  if (!pid || !rid) return;
-
-  const requestToken = loadToken;
-  const prevSavedResult = c.savedResult;
-  const prevSavedNote = c.savedNote;
-  const sentNote = c.noteDraft;
-  const sentVersion = c.version;
-
-  c.result = newResult;
-  c.saving = true;
-  c.conflict = null;
-
-  const undoEntry: UndoEntry = {
-    caseId: c.id,
-    prevResult: prevSavedResult,
-    prevNote: prevSavedNote,
-  };
+  const undoEntry: UndoEntry = { caseId: c.id, prevResult: c.savedResult, prevNote: c.savedNote };
   lastUndo.value = undoEntry;
+  const saving = save(c, newResult, c.noteDraft);
+  void announce(`${c.title} ${RESULT_LABEL[newResult].toLowerCase()}. ${untestedCount.value} left`);
 
-  const leftAfter = caseStates.value.filter((item) => item.result === "untested").length;
-  void announce(`${c.title} ${RESULT_LABEL[newResult].toLowerCase()}. ${leftAfter} left`);
-
-  const navBefore = navigationSeq;
+  // Giving a result is a move of its own: an older answer that comes in later must not pull the page back
+  const move = ++navigationSeq;
   if (newResult !== "fail") {
-    const nextIdx = nextUntested(
-      caseStates.value.map((item) => item.result),
-      index,
-    );
+    const nextIdx = nextUntested(caseStates.value.map((item) => item.result), index);
     selectCase(nextIdx, false);
-    if (nextIdx === null) {
-      void nextTick(() => doneHeadingRef.value?.focus());
-    }
+    if (nextIdx === null) void nextTick(() => doneHeadingRef.value?.focus());
+  } else {
+    // What a failure needs next: the note and "Create bug"
+    void nextTick(() => failActionsRef.value?.scrollIntoView({ block: "nearest" }));
   }
 
-  const work = (async () => {
-    try {
-      const saved = await api.setResult(pid, rid, c.id, {
-        result: newResult,
-        note: sentNote,
-        version: sentVersion,
-      });
-      if (requestToken !== loadToken || unmounted) return;
-      c.result = saved.result;
-      c.savedResult = saved.result;
-      c.savedNote = saved.note;
-      c.version = saved.version;
-      c.updatedBy = saved.updatedBy;
-      c.updatedAt = saved.updatedAt;
-      c.bugIds = saved.bugIds ?? c.bugIds;
-      if (c.noteDraft === sentNote) {
-        c.noteDraft = saved.note;
-      }
-      c.saving = false;
-    } catch (err) {
-      if (requestToken !== loadToken || unmounted) return;
-      c.saving = false;
-      if (err instanceof ApiError) {
-        if (err.status === 401) return;
-        if (err.status === 409 && err.code === "version_conflict" && err.current) {
-          applyConflict(c, err.current);
-          if (navigationSeq === navBefore) {
-            selectCase(index, false);
-          }
-          return;
-        }
-        if (err.status === 409 && err.code === "run_closed") {
-          c.result = prevSavedResult;
-          await handleRunClosedConflict();
-          return;
-        }
-      }
-      c.result = prevSavedResult;
-      if (lastUndo.value === undoEntry) {
-        lastUndo.value = null;
-      }
-      if (navigationSeq === navBefore) {
-        selectCase(index, false);
-      }
-      void announce("Could not save result. Please try again.");
-    }
-  })();
-
-  await trackInFlight(c.id, work);
+  const outcome = await saving;
+  if (outcome !== "conflict" && outcome !== "failed") return;
+  if (lastUndo.value === undoEntry) lastUndo.value = null;
+  if (navigationSeq === move) selectCase(index, false);
+  if (outcome === "failed") {
+    void announce(`Could not save ${c.title}. Please try again.`);
+  } else if (currentIndex.value !== index) {
+    void announce(`${c.title} was not saved: ${c.updatedBy ?? "another tester"} set it to ${RESULT_LABEL[c.result].toLowerCase()} first.`);
+  }
 }
 
 async function saveNoteOnly(): Promise<void> {
-  if (isClosed.value) return;
-  const idx = currentIndex.value;
-  if (idx === null) return;
-  const c = caseStates.value[idx];
-  if (!c || c.saving || c.result === "untested") return;
-
-  const pid = projectId.value;
-  const rid = runId.value;
-  if (!pid || !rid) return;
-
-  const requestToken = loadToken;
-  const sentResult = c.result;
-  const sentNote = c.noteDraft;
-  const sentVersion = c.version;
-
-  c.saving = true;
-  c.conflict = null;
-
-  const work = (async () => {
-    try {
-      const saved = await api.setResult(pid, rid, c.id, {
-        result: sentResult,
-        note: sentNote,
-        version: sentVersion,
-      });
-      if (requestToken !== loadToken || unmounted) return;
-      c.result = saved.result;
-      c.savedResult = saved.result;
-      c.savedNote = saved.note;
-      c.version = saved.version;
-      c.updatedBy = saved.updatedBy;
-      c.updatedAt = saved.updatedAt;
-      c.bugIds = saved.bugIds ?? c.bugIds;
-      if (c.noteDraft === sentNote) {
-        c.noteDraft = saved.note;
-      }
-      c.saving = false;
-      void announce("Note saved");
-    } catch (err) {
-      if (requestToken !== loadToken || unmounted) return;
-      c.saving = false;
-      if (err instanceof ApiError) {
-        if (err.status === 401) return;
-        if (err.status === 409 && err.code === "version_conflict" && err.current) {
-          applyConflict(c, err.current);
-          return;
-        }
-        if (err.status === 409 && err.code === "run_closed") {
-          await handleRunClosedConflict();
-          return;
-        }
-      }
-      void announce("Could not save note. Please try again.");
-    }
-  })();
-
-  await trackInFlight(c.id, work);
+  const c = currentCase.value;
+  if (isClosed.value || !c || c.saving || c.result === "untested") return;
+  const outcome = await save(c, c.result, c.noteDraft);
+  if (outcome === "failed") void announce("Could not save note. Please try again.");
+  if (outcome !== "saved") return;
+  void announce("Note saved");
+  await nextTick();
+  // "Save note" goes away once there is nothing to save; the focus must not go with it
+  if (document.activeElement === document.body) noteTextareaRef.value?.focus();
 }
 
 async function handleUndo(): Promise<void> {
   if (isClosed.value || !lastUndo.value) return;
   const entry = lastUndo.value;
-
-  const pending = inFlightByCase.get(entry.caseId);
-  if (pending) {
-    await pending;
-  }
+  await inFlightByCase.get(entry.caseId);
   if (unmounted || isClosed.value || lastUndo.value !== entry) return;
 
-  const idx = caseStates.value.findIndex((item) => item.id === entry.caseId);
-  if (idx < 0) {
-    lastUndo.value = null;
-    return;
-  }
-  const c = caseStates.value[idx]!;
-  if (c.saving) return;
-
-  const pid = projectId.value;
-  const rid = runId.value;
-  if (!pid || !rid) return;
-
-  const requestToken = loadToken;
-  const prevResult = c.savedResult;
-  const prevDraft = c.noteDraft;
-  const sentVersion = c.version;
-
   lastUndo.value = null;
-  c.result = entry.prevResult;
-  c.noteDraft = entry.prevNote;
-  c.saving = true;
-  c.conflict = null;
+  const idx = caseStates.value.findIndex((item) => item.id === entry.caseId);
+  const c = caseStates.value[idx];
+  if (!c || c.saving) return;
 
+  // A note typed after the result is not part of what is taken back
+  const draft = c.noteDraft;
+  if (draft === c.savedNote) c.noteDraft = entry.prevNote;
   const wasFocusedOnUndo = document.activeElement?.getAttribute("data-undo-btn") === "true";
+  const saving = save(c, entry.prevResult, entry.prevNote);
   selectCase(idx, true);
   void announce(`${c.title} is ${RESULT_LABEL[entry.prevResult].toLowerCase()} again`);
-  if (wasFocusedOnUndo) {
-    void nextTick(() => stopsRef.value?.focusCurrent());
+  if (wasFocusedOnUndo) void nextTick(() => stopsRef.value?.focusCurrent());
+
+  if ((await saving) === "failed") {
+    c.noteDraft = draft;
+    void announce("Could not undo. Please try again.");
   }
-
-  const work = (async () => {
-    try {
-      const saved = await api.setResult(pid, rid, c.id, {
-        result: entry.prevResult,
-        note: entry.prevNote,
-        version: sentVersion,
-      });
-      if (requestToken !== loadToken || unmounted) return;
-      c.result = saved.result;
-      c.savedResult = saved.result;
-      c.savedNote = saved.note;
-      c.version = saved.version;
-      c.updatedBy = saved.updatedBy;
-      c.updatedAt = saved.updatedAt;
-      c.bugIds = saved.bugIds ?? c.bugIds;
-      if (c.noteDraft === entry.prevNote) {
-        c.noteDraft = saved.note;
-      }
-      c.saving = false;
-    } catch (err) {
-      if (requestToken !== loadToken || unmounted) return;
-      c.saving = false;
-      if (err instanceof ApiError) {
-        if (err.status === 401) return;
-        if (err.status === 409 && err.code === "version_conflict" && err.current) {
-          applyConflict(c, err.current);
-          return;
-        }
-        if (err.status === 409 && err.code === "run_closed") {
-          c.result = prevResult;
-          await handleRunClosedConflict();
-          return;
-        }
-      }
-      c.result = prevResult;
-      c.noteDraft = prevDraft;
-      void announce("Could not undo. Please try again.");
-    }
-  })();
-
-  await trackInFlight(c.id, work);
 }
 
 async function failAtStep(stepNumber: number): Promise<void> {
@@ -849,8 +738,8 @@ onBeforeUnmount(() => {
     </div>
   </template>
 
-  <div v-else class="run-layout run-detail-layout" :class="{ 'has-fixed-sign': !isClosed && currentCase !== null }">
-    <section class="case-panel run-detail-case" aria-label="Current case">
+  <div v-else class="run-layout run-detail-layout" :class="{ 'has-sign': hasSign }">
+    <section ref="casePanelRef" class="case-panel run-detail-case" aria-label="Current case">
       <header class="run-header">
         <div class="run-title-group">
           <h1 ref="runHeadingRef" tabindex="-1" class="run-name wrap-anywhere">{{ runName }}</h1>
@@ -953,6 +842,7 @@ onBeforeUnmount(() => {
 
           <div
             v-if="currentCase.result === 'fail' || (currentCase.result !== 'untested' && currentCase.noteDraft !== currentCase.savedNote)"
+            ref="failActionsRef"
             class="fail-actions"
           >
             <button
@@ -990,6 +880,11 @@ onBeforeUnmount(() => {
             <p class="block-text wrap-anywhere">{{ currentCase.savedNote }}</p>
           </section>
 
+          <section v-if="currentCase.noteDraft !== currentCase.savedNote" class="case-block">
+            <h3 class="block-heading">Not saved: the run was closed before this note was</h3>
+            <p class="block-text wrap-anywhere">{{ currentCase.noteDraft }}</p>
+          </section>
+
           <div v-if="currentCase.result === 'fail'" class="fail-actions">
             <RouterLink
               v-if="createBugHref"
@@ -1012,13 +907,6 @@ onBeforeUnmount(() => {
           {{ conflictMessage(currentCase.conflict) }}
         </div>
 
-        <div v-if="!isClosed" class="run-sign-bar" :aria-busy="currentCase.saving ? 'true' : undefined">
-          <ResultButtons
-            :result="currentCase.result"
-            @set="setCaseResult(currentIndex, $event)"
-          />
-        </div>
-
         <div v-if="!isClosed" class="controls-footer">
           <div class="shortcuts-toggle">
             <input
@@ -1030,15 +918,6 @@ onBeforeUnmount(() => {
             <label for="run-shortcuts">Keyboard shortcuts</label>
           </div>
           <p class="keys-hint muted">P F B S set result, arrows move, U undoes</p>
-          <button
-            v-if="lastUndo"
-            type="button"
-            class="btn btn-sm"
-            data-undo-btn="true"
-            @click="handleUndo"
-          >
-            Undo
-          </button>
         </div>
       </template>
 
@@ -1053,19 +932,22 @@ onBeforeUnmount(() => {
           <p v-else>Every case was skipped, so there is no pass rate.</p>
           <p v-if="summaryCountsText" class="muted">{{ summaryCountsText }}</p>
         </div>
-        <div v-if="!isClosed && lastUndo" class="fail-actions">
-          <button
-            type="button"
-            class="btn"
-            data-undo-btn="true"
-            @click="handleUndo"
-          >
+      </template>
+
+      <!-- What was just done stands on the result sign, so it is seen without scrolling -->
+      <div class="dock" :class="{ 'has-sign': hasSign }" :aria-busy="currentCase?.saving ? 'true' : undefined">
+        <div class="dock-line" :class="{ 'is-empty': !announcement && !lastUndo }">
+          <p class="wrap-anywhere" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
+          <button v-if="lastUndo && !isClosed" type="button" class="btn btn-sm" data-undo-btn="true" @click="handleUndo">
             Undo
           </button>
         </div>
-      </template>
-
-      <p class="run-live muted wrap-anywhere" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
+        <ResultButtons
+          v-if="hasSign && currentCase && currentIndex !== null"
+          :result="currentCase.result"
+          @set="setCaseResult(currentIndex, $event)"
+        />
+      </div>
     </section>
 
     <RunStops
@@ -1105,6 +987,7 @@ onBeforeUnmount(() => {
       <p v-else>
         All cases have a result. Closing this run makes it read-only.
       </p>
+      <p v-if="hasUnsavedNotes"><strong>There is an unsaved note on this run.</strong> It will not be saved.</p>
       <div class="dialog-actions">
         <button
           ref="closeCancelRef"
@@ -1190,6 +1073,7 @@ onBeforeUnmount(() => {
   grid-row: 1;
   justify-self: center;
   z-index: 1;
+  scroll-margin-block: var(--space-12);
 }
 
 .run-stops :deep(li.is-current button) {
@@ -1197,6 +1081,12 @@ onBeforeUnmount(() => {
   height: 58px;
   border-radius: 12px;
   background-color: var(--color-text);
+}
+
+/* The diamond of a failed case is wider than the train */
+.run-stops :deep(li.is-current svg) {
+  width: 30px;
+  height: 30px;
 }
 
 .run-stops :deep(li.is-current button:focus-visible) {
@@ -1227,17 +1117,31 @@ onBeforeUnmount(() => {
 .case-panel {
   grid-column: 2;
   grid-row: 1;
-  position: sticky;
-  top: 0;
   align-self: start;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
   max-width: 860px;
-  max-height: 100dvh;
-  overflow-y: auto;
-  padding: var(--header-top) 0 var(--space-6) var(--space-8);
+  padding: var(--header-top) 0 0 var(--space-8);
+}
+
+/* The case stays beside a long list of stops and scrolls on its own. 156px is the header and nav above it, so the
+   result sign is on screen from the start. In a very low window the page scrolls as a whole instead. */
+@media (min-width: 768px) and (min-height: 500px) {
+  .case-panel {
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 156px);
+    overflow-y: auto;
+    scroll-padding-bottom: 250px; /* what has focus never hides under the dock */
+  }
+
+  .dock.has-sign {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
 }
 
 .run-header {
@@ -1442,9 +1346,24 @@ onBeforeUnmount(() => {
   font-size: var(--font-size-md);
 }
 
-.run-live {
-  min-height: 1.5em;
-  font-size: var(--font-size-xs);
+.dock {
+  margin-top: auto;
+  background-color: var(--color-surface);
+}
+
+.dock-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding-block: var(--space-2);
+}
+
+/* Stays in the page while empty, so that screen readers hear the first message */
+.dock-line.is-empty {
+  min-height: 0;
+  padding: 0;
 }
 
 @media (max-width: 960px) {
@@ -1461,27 +1380,38 @@ onBeforeUnmount(() => {
     padding: 0 0 var(--space-12) 0;
   }
 
-  .run-layout.has-fixed-sign {
-    padding-bottom: 180px;
+  .run-layout.has-sign {
+    padding-bottom: 220px;
   }
 
   .case-panel {
     grid-column: 1;
     grid-row: 1;
-    position: static;
     max-width: none;
-    max-height: none;
-    overflow: visible;
     padding: var(--header-top) var(--page-gutter) var(--space-6) var(--hang);
     gap: var(--space-4);
   }
 
-  .run-sign-bar {
+  .dock.has-sign {
     position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
     z-index: 10;
+  }
+
+  .dock.has-sign .dock-line {
+    padding-inline: var(--page-gutter);
+    border-top: 2px solid var(--color-text);
+  }
+
+  .dock.has-sign .dock-line.is-empty {
+    padding: 0;
+    border: 0;
+  }
+
+  .case-title {
+    scroll-margin-top: var(--space-4);
   }
 
   .keys-hint {
@@ -1546,8 +1476,8 @@ onBeforeUnmount(() => {
 }
 
 @media (width < 768px) {
-  html:has(.run-sign-bar) {
-    scroll-padding-bottom: 160px;
+  html:has(.run-detail-layout.has-sign) {
+    scroll-padding-bottom: 210px;
   }
 }
 </style>
