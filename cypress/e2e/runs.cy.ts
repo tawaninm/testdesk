@@ -1,7 +1,7 @@
 // Runs: list, new run, run detail with keys, conflicts, notes, close, export (docs/pages.md, Screen: run; AC4).
 import {
   api, button, checkEveryWidth, expectAnnounced, expectFieldError, field, login, newProject, resultButton, signup, uniqueEmail,
-  PASSWORD, type S,
+  type S,
 } from "../support/e2e.ts";
 
 const stop = (n: number) => cy.get('main ol[aria-label="Cases in this run"] button').eq(n - 1);

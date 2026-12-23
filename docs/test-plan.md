@@ -40,6 +40,10 @@ Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts`
 
 ข้อมูลเดิมตอนรัน migration 002: `server/test/migrations.test.ts`
 
+ตัวที่คุยกับ Google, GitHub และ Resend ทดสอบแยกใน `server/src/adapters/*.test.ts` (address, scope, PKCE, เวลาเกิน 5 วินาที, คำตอบที่ผิดรูป และ error ที่ไม่มี secret หรืออีเมล)
+
+ใน Cypress บัญชีจาก `signup()` นับว่ายืนยันอีเมลแล้ว (`POST /fake/verified` ของ `scripts/local-server.ts`) เทสต์เรื่องการยืนยันใช้ `signup(name, { verified: false })` และเปิดลิงก์จาก `/fake/mail`
+
 ## 2. OWASP Top 10 (Web)
 | ข้อ | เคส | เทสต์ | ผ่าน |
 |---|---|---|---|
@@ -51,7 +55,7 @@ Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts`
 | A06 Insecure Design | login ผิด 5 ครั้งต่ออีเมลใน 15 นาที หรือ 20 ครั้งต่อ IP ได้ 429 พร้อม `Retry-After`; สมัครเกิน 20 ครั้งต่อ IP ใน 15 นาทีได้ 429 แม้ยิงพร้อมกัน; start กับ callback ของ OAuth เกิน 40 ครั้งต่อ IP ใน 15 นาทีได้ `/login?oauth=limited`; pageSize เกิน 100 ได้ 400; run เกิน 500 case ได้ 400 | `ratelimit.test.ts` | |
 | A07 Authentication Failures | logout แล้ว cookie เดิมใช้ไม่ได้; session หมดอายุ 7 วันใช้ไม่ได้; login ใหม่ได้ session ใหม่ทุกครั้ง; รหัสผ่านต่ำกว่า 10 ตัวได้ 400; ยึดบัญชีล่วงหน้าด้วยการสมัครอีเมลคนอื่นไม่ได้ (AC15, AC16, AC20); login CSRF ด้วย callback ของคนอื่นไม่ได้ (AC17) | `auth.test.ts`, `oauth.test.ts` | |
 | A08 Software or Data Integrity Failures | body ที่มีฟิลด์เกิน (`additionalProperties: false`) ได้ 400 เช่นส่ง `status` ใน PATCH bug หรือ `role` ตอน signup; JSON body จำกัด 100 KB | `validation.test.ts` | |
-| A09 Security Logging and Alerting Failures | login ล้มเหลวมี log JSON (email ที่ mask, ip, เวลา); log ไม่มี password, cookie, `Authorization`, code, state, token ในอีเมล | `logging.test.ts` | |
+| A09 Security Logging and Alerting Failures | login ล้มเหลวมี log JSON (email ที่ mask, ip, เวลา); login ผ่าน provider ที่จบด้วย `failed` มี log `oauth_failed` (provider, ip, เวลา, สาเหตุ) และอีเมลที่ส่งไม่ได้มี log `mail_failed` (email ที่ mask, เวลา, สาเหตุ); log ไม่มี password, cookie, `Authorization`, code, state, token ในอีเมล | `logging.test.ts` | |
 | A10 Mishandling of Exceptional Conditions | DB ล่ม (ปิด pool), connection หลุดกลางคัน หรือ DB เงียบไม่ตอบ ได้ 503 ข้อความสั้น ไม่มีรายละเอียดภายใน และ process ไม่ล้ม; health ได้ 503; 500 มี log ที่ไม่มีข้อมูลผู้ใช้; provider ปฏิเสธ ล่ม หรือเงียบเกิน 5 วินาทีได้ `/login?oauth=failed` | `errors.test.ts`, `database-loss.test.ts`, `logging.test.ts`, `oauth.test.ts` | |
 
 ## 3. เคสที่ OWASP ไม่ครอบคลุม
