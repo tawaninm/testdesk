@@ -15,7 +15,7 @@ npm run gen:api                     # สร้าง shared/api.ts จาก co
 npm run typecheck && npm run lint
 npm run test:unit                   # Vitest, ไม่มี DB (server/src/**/*.test.ts)
 npm run test:int                    # Vitest + Supertest กับ Postgres (server/test/*.test.ts)
-python scripts/verify.py <target>   # docs, contract, slice <ชื่อไฟล์เทสต์...>, api, postman, e2e [spec...], all; prod มาใน S8
+python scripts/verify.py <target>   # docs, contract, slice <ชื่อไฟล์เทสต์...>, api, postman, e2e [spec...], all, prod
 ```
 - เทสต์ integration อ่าน `TEST_DATABASE_URL` เท่านั้น ถ้าไม่ตั้ง จะรัน PGlite ในเครื่อง (pool 1 connection เคส concurrency จึงตรวจจริงบน CI)
 - setup ล้าง schema ก่อนรันทุกครั้ง และปฏิเสธ host ที่ไม่ใช่ localhost, 127.0.0.1, postgres ห้ามชี้ไป Neon

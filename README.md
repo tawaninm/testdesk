@@ -79,6 +79,13 @@ The reviews mattered. Text typed while a save was on its way got overwritten, an
 
 File attachments, email and password reset, Jira or GitHub sync, live updates between browsers.
 
+## Deployment
+
+Live at https://testdesk-five.vercel.app: the pages as static files and the API as one function on Vercel, next to a Postgres on Neon, both in Singapore. A push to `main` deploys. `vercel.json` holds the routes and the security headers of the pages; the local server sends the same headers, so the browser tests run under the same Content-Security-Policy.
+
+- `npm run migrate` applies the files of `db/migrations` that the database in `DATABASE_URL` has not had yet. Run it before the push that needs them.
+- `python scripts/verify.py prod` runs the Postman collection and a short browser visit against the live app.
+
 ## Sample data
 
 `npm run seed` puts the two demo accounts and their projects back as they were, on the database in `DATABASE_URL`. It replaces every project that those two accounts own alone. Projects of other people stay, without the demo accounts in them. The demo password is public on purpose.

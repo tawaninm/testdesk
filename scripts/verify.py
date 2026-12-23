@@ -14,7 +14,8 @@
     python scripts/verify.py postman    the Postman collection calls every operation of the contract, and passes
                                         against the app on a throwaway database (S7)
     python scripts/verify.py all        docs, contract, api, postman, e2e (S7)
-    python scripts/verify.py prod       added in ticket S8
+    python scripts/verify.py prod [url] the deployed app answers, the Postman collection passes against it, and a
+                                        visitor gets through every page in a browser (S8)
 
 Based on the web-build-workflow template (pilot-shortlink). Uses npm, not pnpm.
 """
@@ -195,6 +196,7 @@ def green(files: list[str] | None) -> None:
 
 
 APP_URL = "http://localhost:4173"
+PROD_URL = "https://testdesk-five.vercel.app"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -237,7 +239,24 @@ def postman() -> None:
     if missing:
         fail(f"{COLLECTION} never calls: {sorted(missing)}")
     with local_app():
-        run("postman", [*NEWMAN, "run", COLLECTION, "--env-var", f"baseUrl={APP_URL}", "--reporters", "cli", "--reporter-cli-no-success-assertions"])
+        newman(APP_URL)
+
+
+def newman(url: str) -> None:
+    run("postman", [*NEWMAN, "run", COLLECTION, "--env-var", f"baseUrl={url}", "--reporters", "cli", "--reporter-cli-no-success-assertions"])
+
+
+def prod() -> None:
+    """The collection removes the project it makes; the smoke spec only reads."""
+    url = (sys.argv[2:] or [PROD_URL])[0].rstrip("/")
+    with urllib.request.urlopen(f"{url}/api/health", timeout=30) as res:
+        print(f"{url}/api/health: {res.status} {res.read().decode()}")
+    newman(url)
+    env = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
+    res = subprocess.run([shutil.which("npx") or "npx", "cypress", "run", "--config", f"specPattern=cypress/smoke/*.cy.ts,baseUrl={url}"],
+                         cwd=ROOT, env=env)
+    if res.returncode:
+        fail("smoke test in the browser")
 
 
 def cypress(specs: list[Path]) -> tuple[int, int, str]:
@@ -278,7 +297,7 @@ def all_() -> None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # Cypress draws boxes that a Windows code page cannot print
-    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "postman": postman, "e2e": e2e, "all": all_}
+    targets = {"docs": docs, "contract": contract, "red": red, "slice": slice_, "api": api, "postman": postman, "e2e": e2e, "all": all_, "prod": prod}
     if len(sys.argv) < 2 or sys.argv[1] not in targets:
         sys.exit(__doc__)
     targets[sys.argv[1]]()

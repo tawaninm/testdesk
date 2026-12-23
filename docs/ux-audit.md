@@ -22,6 +22,10 @@ All 12 critical and major findings were checked against the code and were true. 
 | 11 | After logging in the page that was asked for opens. Only pages of this app count. |
 | 12 | Owners have "Delete project" on the Members page, with a dialog that names the project. |
 
+**Re-check of 01 to 12 by the same agent, build `310c752`: passed.** 0 critical, 0 major. 11 are fixed. 08 is partly fixed and now minor: a stop that can be picked still looks like a plain dot until it is pointed at. Logging in inside the session dialog was judged from the code and `ux-audit.cy.ts`, because the agent does not type passwords.
+
+The re-check found three new minor points, all open: the "Bug created" message covers two result buttons for about 6 seconds after a quick return to the run; the session dialog asks demo users for a password they never typed; after a project could not be deleted, focus leaves the dialog.
+
 Minor findings 15 and 18 went along with 08 and 12, and "stops on the new run" in 19 now says "cases". The other minor findings are open.
 
 ## Scope

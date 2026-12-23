@@ -13,6 +13,7 @@
     "test:int": "vitest run --project int",
     "build": "vite build web",
     "start:local": "node scripts/local-server.ts",
+    "migrate": "node scripts/migrate.ts",
     "seed": "node scripts/seed.ts"
   },
   "dependencies": {
