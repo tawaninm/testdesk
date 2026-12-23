@@ -1,0 +1,83 @@
+# testdesk
+
+A web app for a small QA team: write test cases, run them, and report what broke.
+
+- **Test cases** with preconditions, steps, expected result, priority and tags. Search, filter, export to CSV.
+- **Runs** (regression, smoke, UAT) take a copy of the chosen cases, so later edits do not change history. Results are set with the keys P, F, B and S or with buttons. When two people test the same case, the second one sees the first one's result instead of overwriting it.
+- **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed next steps are offered.
+- **Dashboard** with the pass rate of the last runs, bugs that are not fixed yet, and who did what.
+
+Built by one person with AI coding agents. [How it was built](#how-it-was-built) says who did what.
+
+## Try it on your machine
+
+Needs Node 22.12 or newer. No database to install: without one, the app runs on an in-memory Postgres ([PGlite](https://pglite.dev)).
+
+```bash
+npm ci
+npm run build
+npm run start:local     # http://localhost:4173
+```
+
+The login page has two demo accounts, one click each. Nok is the tester and Mint the developer on two sample projects, one in English and one in Thai. The data is gone when you stop the server.
+
+## Stack
+
+| Part | Used |
+|---|---|
+| Frontend | Vue 3, TypeScript, Vite, Pinia, Vue Router, plain CSS |
+| Backend | Node.js, Express 5, TypeScript |
+| Database | PostgreSQL, SQL written by hand through `pg` |
+| Contract | OpenAPI 3.1; both sides use the types generated from it |
+| Tests | Vitest, Supertest against real Postgres, Cypress, axe |
+
+```text
+contract/openapi.yaml   the agreement between frontend and backend
+db/migrations/          schema
+server/src/             routes (HTTP) -> services (rules) -> repositories (SQL)
+server/demo/            sample data
+web/src/                the Vue app
+server/test/            integration tests
+cypress/e2e/            browser tests
+docs/                   requirements, screens, test plan (partly in Thai)
+```
+
+## Decisions worth a question
+
+- **A run copies its cases.** A report from last month has to say what was tested then, not what the case says today.
+- **Conflicts are shown, not hidden.** Every result carries a version. A save with an old version gets 409 with the current result, and the page shows whose it is and keeps your note.
+- **Filing a bug twice gives one bug.** The form sends an idempotency key, so a double click or a retry after a lost answer does not make a second report.
+- **A project you are not in does not exist.** One middleware guards every project route and answers 404, so an id cannot be used to find out what is there.
+- **Rate limiting lives in the database**, because serverless instances do not share memory.
+- **Pass rate = passed / (passed + failed + blocked).** Skipped and untested cases do not count. A run with nothing counted says "no results", not 0%.
+
+## Tests
+
+```bash
+npm run typecheck && npm run lint
+npm run test:unit                    # rules without a database
+npm run test:int                     # the API; uses TEST_DATABASE_URL, or PGlite when it is not set
+python scripts/verify.py e2e         # builds the app and runs every Cypress spec
+```
+
+CI runs all of it on every push, on Postgres 18. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+
+- `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
+- `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.
+- `a11y.cy.ts` opens every page at three widths and fails on sideways scrolling or on a serious axe finding.
+
+`TEST_DATABASE_URL` is wiped on every run. The setup refuses any host that is not local.
+
+## How it was built
+
+Tawan chose the problem, decided scope and design, and approved each step. Claude Code wrote the contract, the failing tests and the reviews. Antigravity CLI wrote most of the code that makes the tests pass, and was not allowed to edit the tests or the contract.
+
+The reviews mattered. Text typed while a save was on its way got overwritten, and leaving a page during a create pulled the user back. The tests of that time did not catch either one. Each defect found that way got a failing test before its fix.
+
+## Not included
+
+File attachments, email and password reset, Jira or GitHub sync, live updates between browsers.
+
+## Sample data
+
+`npm run seed` puts the two demo accounts and their projects back as they were, on the database in `DATABASE_URL`. It replaces everything those two accounts own and leaves other accounts alone. The demo password is public on purpose.
