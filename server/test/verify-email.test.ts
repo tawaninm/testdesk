@@ -4,7 +4,8 @@ import request from "supertest";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { tokenIn } from "./captured-mail.ts";
-import { anon, expectError, mail, newProject, ok, ORIGIN, PASSWORD, pool, sha256, signup, SOCIAL, uniqueEmail, type S } from "./helpers.ts";
+import { person } from "./fake-idp.ts";
+import { anon, expectError, loginWith, mail, newProject, ok, ORIGIN, PASSWORD, pool, sha256, signup, SOCIAL, uniqueEmail, type S } from "./helpers.ts";
 
 const newcomer = (name = "Nok") => signup(name, { verified: false });
 type Person = Awaited<ReturnType<typeof newcomer>>;
@@ -95,6 +96,19 @@ describe("AC20 the link", () => {
     await expectRefusedLikeAnyOther(p, token);
   });
 
+  it("clicked three times at once: every answer says verified", async () => {
+    const p = await newcomer();
+    const token = tokenIn(mail.to(p.email)[0]);
+    for (const res of await Promise.all([1, 2, 3].map(() => confirm(p, token)))) expect(ok<S["User"]>(res, 200).emailVerified).toBe(true);
+  });
+
+  it("leaves no other link of the account open", async () => {
+    const p = await newcomer();
+    ok(await resend(p), 204);
+    ok(await confirm(p, tokenIn(mail.to(p.email)[0])), 200);
+    expect((await pool.query("select from email_tokens where user_id = $1", [p.user.id])).rowCount).toBe(0);
+  });
+
   it("opened by a mail scanner, without a session, is not used up", async () => {
     const p = await newcomer();
     const token = tokenIn(mail.to(p.email)[0]);
@@ -182,6 +196,30 @@ describe("AC20 send again", () => {
     });
     ok(await request(slow).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${p.client.sid}`).send({}), 204);
     expect(answered).toBe(1);
+  });
+
+  it("R3: asked for just before the owner logs in with Google, sends no mail and leaves no link", async () => {
+    const stranger = await newcomer("Stranger");
+    let linked = false;
+    // The session was still good; the login comes in before the account is locked
+    const meanwhile = new Proxy(pool, {
+      get(target, name) {
+        const value = Reflect.get(target, name, target) as unknown;
+        if (name !== "connect") return typeof value === "function" ? (value as () => unknown).bind(target) : value;
+        return async () => {
+          if (!linked) {
+            linked = true;
+            await loginWith("google", person(stranger.email));
+          }
+          return target.connect();
+        };
+      },
+    });
+    const late = createApp({ pool: meanwhile, origin: ORIGIN, ...SOCIAL });
+    await request(late).post("/api/auth/verify-email/resend").set("Origin", ORIGIN).set("Cookie", `sid=${stranger.client.sid}`).send({});
+    expect(linked).toBe(true);
+    expect(mail.to(stranger.email)).toHaveLength(1);
+    expect((await pool.query("select from email_tokens where user_id = $1", [stranger.user.id])).rowCount).toBe(0);
   });
 
   it("sends nothing to an account that is verified, and needs a session", async () => {
