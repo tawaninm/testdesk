@@ -2,6 +2,7 @@ const MESSAGES = new Map([
   ["cancelled", "You cancelled the login."],
   ["expired", "That login took too long or was opened twice. Please try again."],
   ["unverified", "Your email is not verified there. Verify it with Google or GitHub first, or sign up with a password."],
+  ["taken", "This email belongs to an account that uses another login there. Log in the way you did before."],
   ["limited", "Too many tries. Wait a few minutes."],
 ]);
 

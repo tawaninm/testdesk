@@ -22,7 +22,7 @@ const PROVIDER_ORDER: readonly LoginProvider[] = ["google", "github"];
 
 export type ConfiguredProviders = Partial<Record<LoginProvider, IdentityProvider>>;
 
-type OAuthFailureReason = "cancelled" | "expired" | "unverified" | "limited" | "failed";
+type OAuthFailureReason = "cancelled" | "expired" | "unverified" | "taken" | "limited" | "failed";
 
 export interface StartOAuthResult {
   location: string;
@@ -250,8 +250,8 @@ export async function finishOAuthLogin(
       sessionHash: hashSessionToken(sid),
     });
 
-    if (outcome.status === "unverified") {
-      return { location: loginFailureUrl(ctx.origin, "unverified", next) };
+    if (outcome.status !== "ok") {
+      return { location: loginFailureUrl(ctx.origin, outcome.status, next) };
     }
 
     return { location: `${ctx.origin}${next}`, sid };

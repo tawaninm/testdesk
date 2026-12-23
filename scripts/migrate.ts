@@ -9,6 +9,7 @@ const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
   await client.query("begin");
+  await client.query("set local lock_timeout = '3s'"); // a table in use: give up, instead of holding up every request behind us
   await client.query("select pg_advisory_xact_lock(hashtext('testdesk migrations'))"); // two deploys at once: the second waits
   await client.query("create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())");
   const { rows } = await client.query<{ name: string }>("select name from schema_migrations");

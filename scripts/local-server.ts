@@ -1,4 +1,5 @@
 // Serves web/dist and the API from one origin on a throwaway database with the demo data, for Cypress and for trying the app by hand.
+// Only this computer reaches it, because /fake lets anybody be anybody.
 //   npm run build && npm run start:local      -> http://localhost:4173, a fresh database on every start
 import { readFileSync } from "node:fs";
 import express from "express";
@@ -36,4 +37,4 @@ app.use((_req, res, next) => {
 });
 app.use(express.static("web/dist"));
 app.use((_req, res) => res.sendFile("index.html", { root: "web/dist" })); // SPA routes
-app.listen(port, () => console.log(`testdesk on ${origin}`));
+app.listen(port, "localhost", () => console.log(`testdesk on ${origin}`));

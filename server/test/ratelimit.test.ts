@@ -10,7 +10,7 @@ import { seedDemo } from "../demo/seed.ts";
 import { createApp } from "../src/app.ts";
 import { person } from "./fake-idp.ts";
 import {
-  anon, comeBack, expectError, expectRefused, idp, loginWith, ok, ORIGIN, PASSWORD, pool, signup, SOCIAL, startLogin, uniqueEmail,
+  anon, comeBack, expectError, expectRefused, idp, loginWith, newProject, ok, ORIGIN, PASSWORD, pool, signup, SOCIAL, startLogin, uniqueEmail,
 } from "./helpers.ts";
 
 const WINDOW_SECONDS = 15 * 60;

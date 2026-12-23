@@ -17,6 +17,7 @@ import ProjectsView from "../views/ProjectsView.vue";
 import RunDetailView from "../views/RunDetailView.vue";
 import RunsView from "../views/RunsView.vue";
 import { oauthMessage } from "../login/oauth-message.ts";
+import { useProjectsStore } from "../stores/projects.ts";
 import { useProvidersStore } from "../stores/providers.ts";
 import { useVerificationStore } from "../stores/verification.ts";
 import { afterLogin, loginFor } from "./return-path.ts";
@@ -149,7 +150,12 @@ export const router = createRouter({
   ],
 });
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+  // The page with the unsaved text agreed to go
+  if (useAuthStore().sessionEnded && to.path !== from.path) {
+    useAuthStore().forget();
+    useProjectsStore().reset();
+  }
   if (to.name === "docs") return true; // readable without an account, and while the API is asleep
   if (to.name === "verify-email") return useVerificationStore().take(to) ?? true; // asks who is logged in itself
   if (to.name === "login") void useProvidersStore().load(); // together with the question below, so the form does not move

@@ -178,6 +178,24 @@ export async function takeSignupAttempt(pool: Pool, ip: string, limit: number): 
   });
 }
 
+/** Like takeSignupAttempt, for one of the 30 tries a person has in 15 minutes to add a member. */
+export async function takeMemberAttempt(pool: Pool, userId: string, limit: number): Promise<number | null> {
+  return withTransaction(pool, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('member ' || $1))", [userId]);
+    await client.query("DELETE FROM member_attempts WHERE user_id = $1 AND at <= now() - interval '15 minutes'", [userId]);
+    const result = await client.query<{ count: number; retrySecs: number | string }>(
+      `SELECT count(*)::int AS count,
+              coalesce(extract(epoch FROM (min(at) + interval '15 minutes' - now())), 0) AS "retrySecs"
+       FROM member_attempts WHERE user_id = $1`,
+      [userId],
+    );
+    const { count, retrySecs } = result.rows[0]!;
+    if (count >= limit) return Number(retrySecs);
+    await client.query("INSERT INTO member_attempts (user_id) VALUES ($1)", [userId]);
+    return null;
+  });
+}
+
 /** What log-in no longer needs: sessions that have ended, and attempts and mail links older than the time they are counted for. */
 export async function deleteExpiredAuthRows(pool: Pool): Promise<void> {
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
