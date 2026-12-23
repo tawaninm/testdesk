@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
 import type { LogFn } from "../app.ts";
-import { UnauthenticatedError } from "../errors.ts";
+import { AppError, UnauthenticatedError } from "../errors.ts";
 import { validateBody } from "../middleware/validateBody.ts";
 import {
   formatClearSessionCookie,
@@ -51,6 +51,14 @@ export function createAuthRouter({ pool, log, requireSession, signupsPerIp }: Au
     }
     res.status(200).json(req.user);
   });
+
+  // In the contract, not built yet (L3, L4)
+  const notBuilt: RequestHandler = (_req, _res, next) => next(new AppError(501, "not_implemented", "Not built yet"));
+  router.get("/auth/providers", notBuilt);
+  router.get("/auth/oauth/:provider/start", notBuilt);
+  router.get("/auth/oauth/:provider/callback", notBuilt);
+  router.post("/auth/verify-email", notBuilt);
+  router.post("/auth/verify-email/resend", notBuilt);
 
   return router;
 }
