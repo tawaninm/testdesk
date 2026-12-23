@@ -140,6 +140,10 @@ describe("API tokens on the members page", () => {
       cy.visit(url);
       row("<img src=x").should("be.visible").find("img").should("not.exist");
       checkEveryWidth();
+      for (const width of [320, 768, 1000, 1280, 1440]) {
+        cy.viewport(width, 800);
+        row("<img src=x").contains("b", "<img src=x").parent().invoke("width").should("be.greaterThan", 130); // else it reads one letter a line
+      }
       create("Second", "Read and write");
       dialog().should("contain.text", "Copy the token now");
       checkEveryWidth();

@@ -65,8 +65,6 @@ let active = true;
 const columns: DataTableColumn<ApiToken>[] = [
   { key: "name", label: "Name", value: (t) => t.name },
   { key: "scope", label: "May", narrow: true, value: (t) => SCOPE_LABEL[t.scope] },
-  { key: "prefix", label: "Starts with", narrow: true, value: (t) => t.prefix },
-  { key: "createdBy", label: "Made by", narrow: true, value: (t) => t.createdBy },
   { key: "lastUsedAt", label: "Last used", align: "right", narrow: true },
   { key: "actions", label: "", align: "right", narrow: true, bare: true },
 ];
@@ -307,12 +305,7 @@ async function handleRevoke(): Promise<void> {
         <template #header-actions><span class="sr-only">Actions</span></template>
         <template #cell-name="{ row }">
           <b class="token-name">{{ row.name }}</b>
-        </template>
-        <template #cell-prefix="{ row }">
-          <code class="token-prefix id">{{ row.prefix }}</code>
-        </template>
-        <template #cell-createdBy="{ row }">
-          <span class="made-by">{{ row.createdBy }}</span>
+          <span class="token-origin muted"><code class="token-prefix">{{ row.prefix }}</code>, made by <span :lang="langOf(row.createdBy)">{{ row.createdBy }}</span></span>
         </template>
         <template #cell-lastUsedAt="{ row }">
           <time v-if="row.lastUsedAt" :datetime="row.lastUsedAt" class="date">{{ formatDate(row.lastUsedAt) }}</time>
@@ -481,10 +474,9 @@ async function handleRevoke(): Promise<void> {
   background-color: var(--color-surface-muted);
 }
 
-.made-by {
-  display: inline-block;
-  max-width: 14ch;
-  overflow-wrap: anywhere;
+.token-origin {
+  display: block;
+  font-size: var(--font-size-sm);
 }
 
 .date {
@@ -509,14 +501,6 @@ async function handleRevoke(): Promise<void> {
 
   .create-token-action .btn {
     width: auto;
-  }
-}
-
-/* Six columns at tablet width need tighter gutters so the name column stays readable without sideways scroll */
-@media (min-width: 768px) and (width < 1000px) {
-  :deep(.data-table th:not(:last-child)),
-  :deep(.data-table td:not(:last-child)) {
-    padding-right: var(--space-4);
   }
 }
 </style>
