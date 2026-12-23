@@ -84,6 +84,8 @@ testdesk keeps your name, your email and your account number at Google or GitHub
 
 The pages use a JSON API at `/api`, described in OpenAPI 3.1: https://testdesk-five.vercel.app/openapi.yaml
 
+A program uses an [API token](#api-tokens). Without one, log in as a person does:
+
 - Log in with `POST /api/auth/login`. The answer sets a session cookie, which every other request needs.
 - Every request that changes something needs the header `Origin: https://testdesk-five.vercel.app`.
 - An error looks like `{ "error": { "code", "message", "fields" } }`.
@@ -120,7 +122,37 @@ Two rules for programs that write:
 - Saving a result sends the `version` you last read. If somebody was faster, the answer is 409 with the current result, and nothing changes.
 - Creating a bug needs the header `Idempotency-Key` with a UUID. The same key sent twice gives one bug.
 
+## API tokens
+
+A token lets a program or an AI assistant use one project without your password. An owner makes it on the Members page of the project.
+
+- Copy the token when it is made. It is shown once.
+- "Read" is enough for a program that only reports. "Read and write" can also write cases, start and close runs, save results and report bugs.
+- No token can see or change members, make other tokens, or delete anything. Other projects answer 404.
+- What a program does appears in the name of the owner who made the token.
+- Revoke it on the same page and it stops at once. It also stops when that owner leaves the project.
+- 120 requests a minute for each token.
+
+```sh
+# No cookie and no Origin header
+curl -H "Authorization: Bearer $TESTDESK_TOKEN" $APP/api/projects
+```
+
+Keep the token out of your code and out of chats. Anybody who has it can use it.
+
 ## For AI assistants
+
+An assistant that speaks MCP, such as Claude Code, can test with you: find cases, start a run, record results and report bugs. It needs the folder `mcp` of the [source code](https://github.com/tawaninm/testdesk), Node 22.18 or newer, and an [API token](#api-tokens).
+
+```sh
+npm ci --prefix mcp
+claude mcp add testdesk --env TESTDESK_URL=https://testdesk-five.vercel.app \
+  --env TESTDESK_TOKEN=YOUR_TOKEN -- node /path/to/testdesk/mcp/src/index.ts
+```
+
+It has no tool that deletes. When two people set the same result, it gets the other one back and does not overwrite it.
+
+To read about testdesk:
 
 - https://testdesk-five.vercel.app/llms.txt lists what there is to read.
 - https://testdesk-five.vercel.app/docs.md is this page without any layout. "Copy as Markdown" at the top copies the same text.

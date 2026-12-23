@@ -14,6 +14,7 @@ import { refocus } from "../components/refocus.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import ApiTokens from "../tokens/ApiTokens.vue";
 import { IconCancel, IconDelete, IconRemoveMember, IconSignUp } from "../icons.ts";
 
 
@@ -280,6 +281,8 @@ async function handleDeleteProject(): Promise<void> {
         </template>
       </DataTable>
     </AsyncState>
+
+    <ApiTokens v-if="isOwner" :key="projectId" :project-id="projectId" />
 
     <section v-if="isOwner" class="delete-project" aria-labelledby="delete-project-heading">
       <h2 id="delete-project-heading" class="stop-line" data-stop>Delete this project</h2>

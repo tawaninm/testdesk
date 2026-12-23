@@ -11,6 +11,10 @@ export type ProjectInput = components["schemas"]["ProjectInput"];
 export type ProjectSummary = components["schemas"]["ProjectSummary"];
 export type Member = components["schemas"]["Member"];
 export type AddMemberInput = operations["addMember"]["requestBody"]["content"]["application/json"];
+export type TokenScope = components["schemas"]["TokenScope"];
+export type ApiTokenInput = components["schemas"]["ApiTokenInput"];
+export type ApiToken = components["schemas"]["ApiToken"];
+export type NewApiToken = components["schemas"]["NewApiToken"];
 export type Priority = components["schemas"]["Priority"];
 export type Step = components["schemas"]["Step"];
 export type TestCase = components["schemas"]["TestCase"];
@@ -285,6 +289,20 @@ export const api = {
     return apiRequest<void>(
       "DELETE",
       `/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+    );
+  },
+  listTokens(projectId: string): Promise<ApiToken[]> {
+    return apiRequest<ApiToken[]>("GET", `/projects/${encodeURIComponent(projectId)}/tokens`);
+  },
+  createToken(projectId: string, input: ApiTokenInput): Promise<NewApiToken> {
+    return apiRequest<NewApiToken>("POST", `/projects/${encodeURIComponent(projectId)}/tokens`, {
+      body: input,
+    });
+  },
+  revokeToken(projectId: string, tokenId: string): Promise<void> {
+    return apiRequest<void>(
+      "DELETE",
+      `/projects/${encodeURIComponent(projectId)}/tokens/${encodeURIComponent(tokenId)}`,
     );
   },
   listCases(projectId: string, params: ListCasesParams = {}): Promise<ListCasesResponse> {

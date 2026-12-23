@@ -19,7 +19,7 @@
 | AC8 | CSV: header ถูก, มี BOM, ภาษาไทยอ่านได้, เซลล์ขึ้นต้น `= + - @` tab CR ถูกเติม `'`; ตะวันเปิดใน Google Sheets | int + คน | `server/test/export.test.ts` |
 | AC9 | ไม่มี scroll แนวนอนที่ 375, 768, 1280; axe ไม่พบ serious/critical ทุกหน้าและทุก state ที่เปิดได้ (dialog, error) | e2e | `cypress/e2e/a11y.cy.ts` |
 | AC10 | Postman collection ผ่านกับ URL จริง | api-prod | `postman/testdesk.json` |
-| AC11 | API token (กติกา T1-T6): เห็นค่าครั้งเดียว เก็บแค่ sha256; read token เขียนได้ 403; ทุก token แตะสมาชิก, token และการลบไม่ได้ (รายการ operation อ่านจาก `contract/openapi.yaml`); project อื่นได้ 404; ยกเลิกแล้ว request ถัดไปได้ 401 | int | `server/test/tokens.test.ts` |
+| AC11 | API token (กติกา T1-T6): เห็นค่าครั้งเดียว เก็บแค่ sha256; read token เขียนได้ 403; ทุก token แตะสมาชิก, token และการลบไม่ได้ (รายการ operation อ่านจาก `contract/openapi.yaml`); project อื่นได้ 404; ยกเลิกแล้ว request ถัดไปได้ 401 | int, e2e | `server/test/tokens.test.ts`, `cypress/e2e/tokens.cy.ts` |
 | AC12 | MCP server (`mcp/`): AI หา case, เริ่ม run, บันทึกผล และเปิด bug ผ่าน stdio ได้; `file_bug` ซ้ำด้วย `requestId` เดิมได้ bug เดียว; ผลที่คนอื่นแก้ไปแล้วได้ `current` กลับมาและของเขาไม่หาย; read token เขียนไม่ได้; เพิกถอน token แล้วครั้งต่อไปใช้ไม่ได้ | int | `mcp/test/tools.test.ts` |
 
 ### 1.1 Login ด้วย Google/GitHub และยืนยันอีเมล (AC13-AC24 = L1-L12 ในแผน `testdesk-social-login`)
