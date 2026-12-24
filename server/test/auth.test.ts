@@ -5,8 +5,8 @@ import { anon, Client, ok, PASSWORD, pool, sha256, sidFrom, signup, uniqueEmail,
 
 describe("auth", () => {
   it("signup returns the user and a session cookie with safe flags", async () => {
-    const { user, email, setCookie } = await signup("Ploy");
-    expect(user).toEqual({ id: expect.any(String), email, displayName: "Ploy" });
+    const { user, email, setCookie } = await signup("Ploy", { verified: false });
+    expect(user).toEqual({ id: expect.any(String), email, displayName: "Ploy", emailVerified: false });
     const sid = setCookie.find((c) => c.startsWith("sid="))!;
     expect(sid).toMatch(/HttpOnly/i);
     expect(sid).toMatch(/Secure/i);

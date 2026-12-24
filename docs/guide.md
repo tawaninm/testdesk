@@ -14,7 +14,7 @@ testdesk is a test case and bug tracker for small QA teams. Write test cases onc
 4. After a failed case press "Create bug". The report starts with the steps and your note.
 5. Open "Dashboard" to see the bugs that are not fixed yet and the pass rate of the latest runs.
 
-The sample accounts are shared by everybody, so somebody else may change what you see. Do not put real work in them. "Sign up" gives you projects of your own.
+The sample accounts are shared by everybody, so somebody else may change what you see. Do not put real work in them. "Sign up" gives you projects of your own, and so does logging in with Google or GitHub.
 
 "Tour" in the top bar explains the page you are on, one spot at a time.
 
@@ -67,11 +67,24 @@ Under "Status", "not fixed yet" shows bugs that are open, in progress or reopene
 
 ## Members
 
-An owner adds people by email. They need a testdesk account first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
+An owner adds people by email. They need a testdesk account with a verified email first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
+
+## Your account
+
+You can log in with an email and a password, with Google, or with GitHub. All three lead to the same account when the email is the same and Google or GitHub has verified it.
+
+After "Sign up" your email is not verified yet. You can work in your own projects, but nobody can add you to theirs. There are two ways to verify it:
+
+- Log in with Google or GitHub using the same address. Your password stops working then, because somebody else could have signed up with your address.
+- Open the link in the mail from testdesk while you are logged in. It works once, for 30 minutes. "Send again" on the projects page sends a new one. Mail does not reach every address at the moment, so use Google or GitHub when none arrives.
+
+testdesk keeps your name, your email and your account number at Google or GitHub. It cannot read or change anything there.
 
 ## API
 
 The pages use a JSON API at `/api`, described in OpenAPI 3.1: https://testdesk-five.vercel.app/openapi.yaml
+
+A program uses an [API token](#api-tokens). Without one, log in as a person does:
 
 - Log in with `POST /api/auth/login`. The answer sets a session cookie, which every other request needs.
 - Every request that changes something needs the header `Origin: https://testdesk-five.vercel.app`.
@@ -109,7 +122,37 @@ Two rules for programs that write:
 - Saving a result sends the `version` you last read. If somebody was faster, the answer is 409 with the current result, and nothing changes.
 - Creating a bug needs the header `Idempotency-Key` with a UUID. The same key sent twice gives one bug.
 
+## API tokens
+
+A token lets a program or an AI assistant use one project without your password. An owner makes it on the Members page of the project.
+
+- Copy the token when it is made. It is shown once.
+- "Read" is enough for a program that only reports. "Read and write" can also write cases, start and close runs, save results and report bugs.
+- No token can see or change members, make other tokens, or delete anything. Other projects answer 404.
+- What a program does appears in the name of the owner who made the token.
+- Revoke it on the same page and it stops at once. It also stops when that owner leaves the project.
+- 120 requests a minute for each token.
+
+```sh
+# No cookie and no Origin header
+curl -H "Authorization: Bearer $TESTDESK_TOKEN" $APP/api/projects
+```
+
+Keep the token out of your code and out of chats. Anybody who has it can use it.
+
 ## For AI assistants
+
+An assistant that speaks MCP, such as Claude Code, can test with you: find cases, start a run, record results and report bugs. It needs the folder `mcp` of the [source code](https://github.com/tawaninm/testdesk), Node 22.18 or newer, and an [API token](#api-tokens).
+
+```sh
+npm ci --prefix mcp
+claude mcp add testdesk --env TESTDESK_URL=https://testdesk-five.vercel.app \
+  --env TESTDESK_TOKEN=YOUR_TOKEN -- node /path/to/testdesk/mcp/src/index.ts
+```
+
+It has no tool that deletes. When two people set the same result, it gets the other one back and does not overwrite it.
+
+To read about testdesk:
 
 - https://testdesk-five.vercel.app/llms.txt lists what there is to read.
 - https://testdesk-five.vercel.app/docs.md is this page without any layout. "Copy as Markdown" at the top copies the same text.

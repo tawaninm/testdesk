@@ -46,4 +46,11 @@ h1 {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+@media (width < 768px) {
+  :slotted(.btn) {
+    gap: 6px;
+    padding-inline: var(--space-3);
+  }
+}
 </style>

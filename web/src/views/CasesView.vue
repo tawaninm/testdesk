@@ -9,6 +9,7 @@ import { langOf } from "../components/lang.ts";
 import MixedText from "../components/MixedText.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
+import { IconAdd, IconCancel, IconClearFilters, IconDownload, IconNextPage, IconPreviousPage, IconSearch, IconStart } from "../icons.ts";
 
 const FILTER_DEBOUNCE_MS = 300;
 const DEFAULT_PAGE_SIZE = 50;
@@ -252,8 +253,8 @@ onBeforeUnmount(() => {
 <template>
   <PageHeader title="Test cases">
     <template #actions>
-      <a v-if="exportUrl" :href="exportUrl" download class="btn">Export CSV</a>
-      <RouterLink :to="newCasePath" class="btn btn-primary">New case</RouterLink>
+      <a v-if="exportUrl" :href="exportUrl" download class="btn"><IconDownload />Export CSV</a>
+      <RouterLink :to="newCasePath" class="btn btn-primary"><IconAdd />New case</RouterLink>
     </template>
   </PageHeader>
 
@@ -266,15 +267,18 @@ onBeforeUnmount(() => {
     >
       <FormField id="cases-search" label="Search title or ID">
         <template #default="{ inputId }">
-          <input
-            :id="inputId"
-            v-model="searchInput"
-            :lang="langOf(searchInput)"
-            type="text"
-            maxlength="200"
-            class="input"
-            @input="scheduleFilterUpdate"
-          />
+          <div class="search-box">
+            <IconSearch />
+            <input
+              :id="inputId"
+              v-model="searchInput"
+              :lang="langOf(searchInput)"
+              type="text"
+              maxlength="200"
+              class="input"
+              @input="scheduleFilterUpdate"
+            />
+          </div>
         </template>
       </FormField>
 
@@ -313,9 +317,9 @@ onBeforeUnmount(() => {
       >
         <template #empty-action>
           <button v-if="hasActiveFilters" type="button" class="btn" @click="clearFilters">
-            Clear filters
+            <IconClearFilters />Clear filters
           </button>
-          <RouterLink v-else :to="newCasePath" class="btn btn-primary">New case</RouterLink>
+          <RouterLink v-else :to="newCasePath" class="btn btn-primary"><IconAdd />New case</RouterLink>
         </template>
 
         <DataTable
@@ -379,7 +383,7 @@ onBeforeUnmount(() => {
               :disabled="currentPage <= 1 || loading"
               @click="goToPage(currentPage - 1)"
             >
-              Previous
+              <IconPreviousPage />Previous
             </button>
             <button
               type="button"
@@ -387,7 +391,7 @@ onBeforeUnmount(() => {
               :disabled="currentPage >= totalPages || loading"
               @click="goToPage(currentPage + 1)"
             >
-              Next
+              Next<IconNextPage />
             </button>
           </div>
         </nav>
@@ -397,9 +401,9 @@ onBeforeUnmount(() => {
 
   <div v-if="selectedIds.length > 0" class="departure plate" role="region" aria-label="Selected test cases">
     <p class="departure-count id">{{ selectedIds.length }} {{ selectedIds.length === 1 ? "case" : "cases" }} for a new run</p>
-    <button type="button" class="btn departure-clear" @click="selectedIds = []">Clear</button>
+    <button type="button" class="btn departure-clear" @click="selectedIds = []"><IconCancel />Clear</button>
     <button type="button" class="btn" @click="startRunWithSelected">
-      Start run with {{ selectedIds.length }} selected
+      <IconStart />Start run with {{ selectedIds.length }} selected
     </button>
   </div>
 </template>

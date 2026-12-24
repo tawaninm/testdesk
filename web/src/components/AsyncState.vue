@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { IconRetry } from "../icons.ts";
 withDefaults(
   defineProps<{
     loading: boolean;
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 
   <div v-else-if="error" class="notice" role="status" aria-live="polite">
     <p class="notice-title stop-line" data-stop>{{ error }}</p>
-    <button type="button" class="btn" @click="emit('retry')">Retry</button>
+    <button type="button" class="btn" @click="emit('retry')"><IconRetry />Retry</button>
   </div>
 
   <div v-else-if="empty" class="notice">

@@ -1,5 +1,5 @@
 // Dashboard: pass rate of the latest runs, bugs not fixed yet by severity, recent activity (docs/pages.md, Screen: dashboard).
-import { api, button, checkEveryWidth, field, login, newProject, signup, uniqueEmail, PASSWORD, type S } from "../support/e2e.ts";
+import { api, button, checkEveryWidth, field, login, newProject, signup, uniqueEmail, type S } from "../support/e2e.ts";
 
 const unavailable = { statusCode: 503, body: { error: { code: "unavailable", message: "x" } } };
 const run = (name: string) => cy.contains('main ol[aria-label="Latest runs"] > li', name);
@@ -168,7 +168,7 @@ describe("dashboard", () => {
 
   it("a project of somebody else is not found, the same as one that does not exist", () => {
     const owner = uniqueEmail();
-    api("POST", "/auth/signup", { email: owner, password: PASSWORD, displayName: "Owner" });
+    signup("Owner", { email: owner });
     newProject("Private").then((project) => {
       signup("Stranger");
       cy.visit(`/projects/${project.id}`);

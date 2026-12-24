@@ -74,8 +74,8 @@ export class ConflictError extends AppError {
 }
 
 export class RateLimitedError extends AppError {
-  constructor(retryAfterSeconds: number, message = "Too many attempts; try again later") {
-    super(429, "rate_limited", message, {
+  constructor(retryAfterSeconds: number, message = "Too many attempts; try again later", code = "rate_limited") {
+    super(429, code, message, {
       headers: { "Retry-After": String(retryAfterSeconds) },
     });
   }

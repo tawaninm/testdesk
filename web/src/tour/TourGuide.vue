@@ -6,6 +6,7 @@ import { useRoute } from "vue-router";
 import { useTourStore } from "../stores/tour.ts";
 import { placeCard, spotOf, type Box } from "./place.ts";
 import { TOURS, type TourStep } from "./steps.ts";
+import { IconBack, IconCancel, IconDone, IconForward } from "../icons.ts";
 
 const tour = useTourStore();
 const route = useRoute();
@@ -106,10 +107,10 @@ onBeforeUnmount(() => {
           <p :id="textId" class="tour-text">{{ step.text }}</p>
         </div>
         <div class="tour-actions">
-          <button v-if="!isLast" type="button" class="btn btn-sm tour-skip" @click="tour.skip()">Skip tour</button>
-          <button v-if="index > 0" type="button" class="btn btn-sm" @click="show(index - 1)">Back</button>
+          <button v-if="!isLast" type="button" class="btn btn-sm tour-skip" @click="tour.skip()"><IconCancel />Skip tour</button>
+          <button v-if="index > 0" type="button" class="btn btn-sm" @click="show(index - 1)"><IconBack />Back</button>
           <button ref="forward" type="button" class="btn btn-sm btn-primary" @click="isLast ? tour.finish() : show(index + 1)">
-            {{ isLast ? "Done" : "Next" }}
+            <IconDone v-if="isLast" />{{ isLast ? "Done" : "Next" }}<IconForward v-if="!isLast" />
           </button>
         </div>
       </div>

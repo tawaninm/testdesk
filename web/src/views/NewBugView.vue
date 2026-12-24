@@ -21,6 +21,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
+import { IconBug, IconCancel } from "../icons.ts";
 
 interface LinkedCaseInfo {
   title: string;
@@ -333,10 +334,10 @@ onBeforeUnmount(() => {
 
       <div class="form-actions">
         <button type="submit" class="btn btn-primary" :disabled="submitting">
-          {{ submitting ? "Creating bug" : "Create bug" }}
+          <IconBug />{{ submitting ? "Creating bug" : "Create bug" }}
         </button>
         <button type="button" class="btn" :disabled="submitting" @click="handleCancel">
-          Cancel
+          <IconCancel />Cancel
         </button>
       </div>
     </form>
@@ -372,9 +373,8 @@ onBeforeUnmount(() => {
 }
 
 @media (width < 768px) {
-  .form-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .form-actions .btn {
+    flex: 1 1 40%;
   }
 }
 </style>

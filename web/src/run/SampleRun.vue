@@ -9,6 +9,7 @@ import { useRedraw } from "../line/use-redraw.ts";
 import ResultButtons from "./ResultButtons.vue";
 import { nextUntested, passRate, RESULT_LABEL, runKey, type Result, type SetResult } from "./results.ts";
 import RunStops from "./RunStops.vue";
+import { IconRetry, IconUndo } from "../icons.ts";
 
 const CASES = [
   { part: "tabs", title: "Switch tabs from the keyboard", step: "Press Tab until Log in has a ring, then press the right arrow.", expected: "Sign up opens, with one more field." },
@@ -221,8 +222,8 @@ const spurs = computed(() => {
           </p>
         </div>
         <div class="actions" data-controls>
-          <button type="button" class="btn btn-primary" @click="startAgain">Start again</button>
-          <button v-if="undo" type="button" class="btn" @click="takeBack">Undo last result</button>
+          <button type="button" class="btn btn-primary" @click="startAgain"><IconRetry />Start again</button>
+          <button v-if="undo" type="button" class="btn" @click="takeBack"><IconUndo />Undo last result</button>
         </div>
       </template>
     </div>

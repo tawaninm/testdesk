@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // The session ended while there was unsaved text: log in again here, and the page is still as it was.
-import { ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { DEMO_PASSWORD, DEMO_USERS } from "../../../shared/demo.ts";
 import { ApiError, formatRateLimitMessage } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import FormField from "../components/FormField.vue";
+import ProviderLinks from "../login/ProviderLinks.vue";
 import { useAuthStore } from "../stores/auth.ts";
 import { useToastStore } from "../stores/toast.ts";
+import { IconCancel, IconLogIn } from "../icons.ts";
 
 const auth = useAuthStore();
 const toast = useToastStore();
@@ -21,6 +23,15 @@ function start(): void {
   error.value = undefined;
   input.value?.focus();
 }
+
+/** Back from the other tab: when the same user is logged in there, this page goes on. */
+async function onFocus(): Promise<void> {
+  if (!auth.askingAgain || sending.value) return;
+  if (await auth.resumeIfSameUser() && !sending.value) toast.announce("Logged in. What you typed is not saved yet.");
+}
+
+onMounted(() => window.addEventListener("focus", onFocus));
+onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 
 async function logIn(): Promise<void> {
   if (sending.value || !auth.user) return;
@@ -42,8 +53,13 @@ async function logIn(): Promise<void> {
 </script>
 
 <template>
-  <AppDialog :open="auth.sessionEnded" title="Your session ended" @opened="start" @close="auth.sessionEnded = false">
+  <AppDialog :open="auth.askingAgain" title="Your session ended" @opened="start" @close="auth.askingAgain = false">
     <form novalidate class="dialog-content" @submit.prevent="logIn">
+      <div class="alert-region" aria-live="polite" aria-atomic="true">
+        <p v-if="auth.otherEmail" class="alert plate">
+          You are logged in as {{ auth.otherEmail }} in the other tab. Log in again as {{ auth.user?.email }} to save what you typed.
+        </p>
+      </div>
       <p class="wrap-anywhere">What you typed is still here. Log in again as {{ auth.user?.email }} to save it.</p>
       <p v-if="DEMO_USERS.some((user) => user.email === auth.user?.email)">The password of the demo accounts is <b>{{ DEMO_PASSWORD }}</b>.</p>
       <FormField id="session-password" label="Password" :error="error">
@@ -61,9 +77,10 @@ async function logIn(): Promise<void> {
           />
         </template>
       </FormField>
+      <ProviderLinks new-tab next="/projects" />
       <div class="dialog-actions">
-        <button type="button" class="btn" :disabled="sending" @click="auth.sessionEnded = false">Not now</button>
-        <button type="submit" class="btn btn-primary" :disabled="sending">{{ sending ? "Logging in" : "Log in" }}</button>
+        <button type="button" class="btn" :disabled="sending" @click="auth.askingAgain = false"><IconCancel />Not now</button>
+        <button type="submit" class="btn btn-primary" :disabled="sending"><IconLogIn />{{ sending ? "Logging in" : "Log in" }}</button>
       </div>
     </form>
   </AppDialog>

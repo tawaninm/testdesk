@@ -1,14 +1,16 @@
 import type { Pool } from "pg";
 import { withTransaction } from "./projectRepository.ts";
+import { insertEmailToken } from "./verificationRepository.ts";
 
 export interface UserRow {
   id: string;
   email: string;
   displayName: string;
+  emailVerified: boolean;
 }
 
 export interface UserWithPasswordRow extends UserRow {
-  passwordHash: string;
+  passwordHash: string | null;
 }
 
 export interface LoginAttemptStats {
@@ -23,6 +25,7 @@ export interface CreateUserWithSessionInput {
   passwordHash: string;
   displayName: string;
   sessionHash: Buffer;
+  emailTokenHash?: Buffer;
 }
 
 /**
@@ -37,7 +40,7 @@ export async function createUserWithSession(
     const userResult = await client.query<UserRow>(
       `INSERT INTO users (email, password_hash, display_name)
        VALUES ($1, $2, $3)
-       RETURNING id, email, display_name AS "displayName"`,
+       RETURNING id, email, display_name AS "displayName", email_verified_at IS NOT NULL AS "emailVerified"`,
       [input.email, input.passwordHash, input.displayName],
     );
     const user = userResult.rows[0];
@@ -50,13 +53,16 @@ export async function createUserWithSession(
        VALUES ($1, $2, now() + interval '7 days')`,
       [input.sessionHash, user.id],
     );
+    if (input.emailTokenHash) {
+      await insertEmailToken(client, input.emailTokenHash, user.id);
+    }
     return user;
   });
 }
 
 export async function findUserByEmail(pool: Pool, email: string): Promise<UserWithPasswordRow | null> {
   const result = await pool.query<UserWithPasswordRow>(
-    `SELECT id, email, display_name AS "displayName", password_hash AS "passwordHash"
+    `SELECT id, email, display_name AS "displayName", email_verified_at IS NOT NULL AS "emailVerified", password_hash AS "passwordHash"
      FROM users
      WHERE lower(email) = lower($1)`,
     [email],
@@ -64,17 +70,29 @@ export async function findUserByEmail(pool: Pool, email: string): Promise<UserWi
   return result.rows[0] ?? null;
 }
 
-export async function createSession(pool: Pool, sessionHash: Buffer, userId: string): Promise<void> {
-  await pool.query(
+/**
+ * Starts a session for whoever gave the right password. False when that password is not the account's any more: a login
+ * with Google or GitHub can remove it while it is being checked, and ends the sessions there are at that moment.
+ * FOR SHARE waits for such a login to finish.
+ */
+export async function createSessionForPassword(
+  pool: Pool,
+  sessionHash: Buffer,
+  userId: string,
+  passwordHash: string,
+): Promise<boolean> {
+  const result = await pool.query(
     `INSERT INTO sessions (id, user_id, expires_at)
-     VALUES ($1, $2, now() + interval '7 days')`,
-    [sessionHash, userId],
+     SELECT $1, id, now() + interval '7 days'
+     FROM (SELECT id FROM users WHERE id = $2 AND password_hash = $3 FOR SHARE) AS owner`,
+    [sessionHash, userId, passwordHash],
   );
+  return result.rowCount === 1;
 }
 
 export async function findLiveSessionUser(pool: Pool, sessionHash: Buffer): Promise<UserRow | null> {
   const result = await pool.query<UserRow>(
-    `SELECT u.id, u.email, u.display_name AS "displayName"
+    `SELECT u.id, u.email, u.display_name AS "displayName", u.email_verified_at IS NOT NULL AS "emailVerified"
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.id = $1 AND s.expires_at > now()`,
@@ -160,10 +178,29 @@ export async function takeSignupAttempt(pool: Pool, ip: string, limit: number): 
   });
 }
 
-/** What log-in no longer needs: sessions that have ended, and attempts older than the 15 minutes that are counted. */
+/** Like takeSignupAttempt, for one of the 30 tries a person has in 15 minutes to add a member. */
+export async function takeMemberAttempt(pool: Pool, userId: string, limit: number): Promise<number | null> {
+  return withTransaction(pool, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('member ' || $1))", [userId]);
+    await client.query("DELETE FROM member_attempts WHERE user_id = $1 AND at <= now() - interval '15 minutes'", [userId]);
+    const result = await client.query<{ count: number; retrySecs: number | string }>(
+      `SELECT count(*)::int AS count,
+              coalesce(extract(epoch FROM (min(at) + interval '15 minutes' - now())), 0) AS "retrySecs"
+       FROM member_attempts WHERE user_id = $1`,
+      [userId],
+    );
+    const { count, retrySecs } = result.rows[0]!;
+    if (count >= limit) return Number(retrySecs);
+    await client.query("INSERT INTO member_attempts (user_id) VALUES ($1)", [userId]);
+    return null;
+  });
+}
+
+/** What log-in no longer needs: sessions that have ended, and attempts and mail links older than the time they are counted for. */
 export async function deleteExpiredAuthRows(pool: Pool): Promise<void> {
   await pool.query("DELETE FROM sessions WHERE expires_at < now()");
   await pool.query("DELETE FROM login_attempts WHERE at < now() - interval '15 minutes'");
+  await pool.query("DELETE FROM email_tokens WHERE created_at < now() - interval '1 hour'");
 }
 
 export async function insertLoginAttempt(pool: Pool, email: string, ip: string): Promise<string> {

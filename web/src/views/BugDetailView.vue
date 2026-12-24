@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch, type Component } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { api, ApiError, type Bug, type BugStatus } from "../api/client.ts";
 import BugFields from "../bugs/BugFields.vue";
@@ -27,6 +27,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore, type ToastAction } from "../stores/toast.ts";
 import { useUnsavedGuard } from "../unsaved/useUnsavedGuard.ts";
+import { IconBack, IconCancel, IconClose, IconDelete, IconDone, IconReopen, IconSave, IconStart, IconUndo, IconVerify } from "../icons.ts";
 
 type PageStatus = "loading" | "ready" | "not_found" | "error";
 
@@ -290,6 +291,14 @@ async function handleSave(event: Event): Promise<void> {
   }
 }
 
+const STEP_ICON: Record<BugStatus, Component> = {
+  open: IconBack,
+  in_progress: IconStart,
+  fixed: IconDone,
+  verified: IconVerify,
+  closed: IconClose,
+  reopened: IconReopen,
+};
 const nextSteps = computed(() => NEXT_STEPS[bugStatus.value].filter((to) => allowedTransitions.value.includes(to)));
 const stepBack = computed(() => {
   const to = STEP_BACK[bugStatus.value];
@@ -433,7 +442,7 @@ onBeforeUnmount(() => {
   <div class="page-body">
     <div v-if="pageStatus === 'not_found'" class="not-found">
       <p class="stop-line" data-stop>This bug does not exist or has been deleted.</p>
-      <RouterLink :to="bugsListPath" class="btn">Back to bugs</RouterLink>
+      <RouterLink :to="bugsListPath" class="btn"><IconBack />Back to bugs</RouterLink>
     </div>
 
     <AsyncState
@@ -473,7 +482,7 @@ onBeforeUnmount(() => {
               :disabled="transitioning"
               @click="handleTransition(bugStatus, target)"
             >
-              {{ TRANSITION_LABEL[target] }}
+              <component :is="STEP_ICON[target]" />{{ TRANSITION_LABEL[target] }}
             </button>
             <button
               v-if="stepBack"
@@ -482,7 +491,7 @@ onBeforeUnmount(() => {
               :disabled="transitioning"
               @click="handleTransition(bugStatus, stepBack)"
             >
-              Back to {{ BUG_STATUS_LABEL[stepBack] }}
+              <IconUndo />Back to {{ BUG_STATUS_LABEL[stepBack] }}
             </button>
           </div>
         </div>
@@ -511,7 +520,7 @@ onBeforeUnmount(() => {
 
         <div class="editor-actions">
           <button type="submit" class="btn btn-primary" :disabled="saving">
-            {{ saving ? "Saving" : "Save" }}
+            <IconSave />{{ saving ? "Saving" : "Save" }}
           </button>
 
           <button
@@ -520,7 +529,7 @@ onBeforeUnmount(() => {
             :disabled="saving || deleting"
             @click="openDeleteDialog"
           >
-            Delete
+            <IconDelete />Delete
           </button>
         </div>
       </form>
@@ -547,7 +556,7 @@ onBeforeUnmount(() => {
             :disabled="deleting"
             @click="closeDeleteDialog"
           >
-            Cancel
+            <IconCancel />Cancel
           </button>
           <button
             type="button"
@@ -555,7 +564,7 @@ onBeforeUnmount(() => {
             :disabled="deleting"
             @click="handleConfirmDelete"
           >
-            {{ deleting ? "Deleting" : "Delete" }}
+            <IconDelete />{{ deleting ? "Deleting" : "Delete" }}
           </button>
         </div>
       </div>

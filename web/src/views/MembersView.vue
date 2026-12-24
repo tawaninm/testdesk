@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { api, ApiError, type Member } from "../api/client.ts";
+import { api, ApiError, formatRateLimitMessage, type Member } from "../api/client.ts";
 import AppDialog from "../components/AppDialog.vue";
 import AsyncState from "../components/AsyncState.vue";
 import DataTable, { type DataTableColumn } from "../components/DataTable.vue";
@@ -14,6 +14,8 @@ import { refocus } from "../components/refocus.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
 import { useToastStore } from "../stores/toast.ts";
+import ApiTokens from "../tokens/ApiTokens.vue";
+import { IconCancel, IconDelete, IconRemoveMember, IconSignUp } from "../icons.ts";
 
 
 const auth = useAuthStore();
@@ -106,6 +108,10 @@ async function handleAddMember(event: Event): Promise<void> {
         emailError.value = "No account with this email. Ask them to sign up first.";
       } else if (err.status === 409 && err.code === "already_member") {
         emailError.value = "Already a member";
+      } else if (err.status === 409 && err.code === "email_not_verified") {
+        emailError.value = "This person has not verified their email yet. Ask them to log in with Google or GitHub, or to open the link in our mail.";
+      } else if (err.status === 429) {
+        emailError.value = formatRateLimitMessage(err.retryAfter);
       } else if (err.status === 400 && err.fields.email) {
         emailError.value = err.fields.email;
       } else {
@@ -243,7 +249,7 @@ async function handleDeleteProject(): Promise<void> {
       </div>
       <div class="add-member-action">
         <button type="submit" class="btn btn-primary" :disabled="adding">
-          {{ adding ? "Adding" : "Add member" }}
+          <IconSignUp />{{ adding ? "Adding" : "Add member" }}
         </button>
       </div>
     </form>
@@ -270,16 +276,18 @@ async function handleDeleteProject(): Promise<void> {
             class="btn btn-sm"
             @click="openRemoveDialog(row)"
           >
-            Remove <span class="sr-only">{{ row.displayName }}</span>
+            <IconRemoveMember />Remove <span class="sr-only">{{ row.displayName }}</span>
           </button>
         </template>
       </DataTable>
     </AsyncState>
 
+    <ApiTokens v-if="isOwner" :key="projectId" :project-id="projectId" />
+
     <section v-if="isOwner" class="delete-project" aria-labelledby="delete-project-heading">
       <h2 id="delete-project-heading" class="stop-line" data-stop>Delete this project</h2>
       <p class="muted">Its test cases, runs and bugs go with it, for every member.</p>
-      <button type="button" class="btn" @click="openDeleteDialog">Delete project</button>
+      <button type="button" class="btn" @click="openDeleteDialog"><IconDelete />Delete project</button>
     </section>
 
     <AppDialog
@@ -303,9 +311,9 @@ async function handleDeleteProject(): Promise<void> {
           Their results and bugs stay in the project.
         </p>
         <div class="dialog-actions">
-          <button ref="removeCancelRef" type="button" class="btn" :disabled="removing" @click="closeRemoveDialog">Cancel</button>
+          <button ref="removeCancelRef" type="button" class="btn" :disabled="removing" @click="closeRemoveDialog"><IconCancel />Cancel</button>
           <button type="button" class="btn btn-primary" :disabled="removing" @click="handleRemove">
-            {{ removing ? "Removing" : "Remove" }}
+            <IconRemoveMember />{{ removing ? "Removing" : "Remove" }}
           </button>
         </div>
       </div>
@@ -327,9 +335,9 @@ async function handleDeleteProject(): Promise<void> {
           with all its test cases, runs and bugs, for every member? This cannot be undone.
         </p>
         <div class="dialog-actions">
-          <button ref="deleteCancelRef" type="button" class="btn" :disabled="deleting" @click="closeDeleteDialog">Cancel</button>
+          <button ref="deleteCancelRef" type="button" class="btn" :disabled="deleting" @click="closeDeleteDialog"><IconCancel />Cancel</button>
           <button type="button" class="btn btn-primary" :disabled="deleting" @click="handleDeleteProject">
-            {{ deleting ? "Deleting" : "Delete project" }}
+            <IconDelete />{{ deleting ? "Deleting" : "Delete project" }}
           </button>
         </div>
       </div>

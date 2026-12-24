@@ -21,6 +21,7 @@ import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import PageHeader from "../components/PageHeader.vue";
 import { useProjectsStore } from "../stores/projects.ts";
+import { IconAdd, IconClearFilters, IconNextPage, IconPreviousPage } from "../icons.ts";
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -183,7 +184,7 @@ onBeforeUnmount(() => {
 <template>
   <PageHeader title="Bugs">
     <template #actions>
-      <RouterLink :to="newBugPath" class="btn btn-primary">New bug</RouterLink>
+      <RouterLink :to="newBugPath" class="btn btn-primary"><IconAdd />New bug</RouterLink>
     </template>
   </PageHeader>
 
@@ -245,9 +246,9 @@ onBeforeUnmount(() => {
       >
         <template #empty-action>
           <button v-if="hasActiveFilters" type="button" class="btn" @click="clearFilters">
-            Clear filters
+            <IconClearFilters />Clear filters
           </button>
-          <RouterLink v-else :to="newBugPath" class="btn btn-primary">New bug</RouterLink>
+          <RouterLink v-else :to="newBugPath" class="btn btn-primary"><IconAdd />New bug</RouterLink>
         </template>
 
         <DataTable
@@ -283,7 +284,7 @@ onBeforeUnmount(() => {
               :disabled="currentPage <= 1 || loading"
               @click="goToPage(currentPage - 1)"
             >
-              Previous
+              <IconPreviousPage />Previous
             </button>
             <button
               type="button"
@@ -291,7 +292,7 @@ onBeforeUnmount(() => {
               :disabled="currentPage >= totalPages || loading"
               @click="goToPage(currentPage + 1)"
             >
-              Next
+              Next<IconNextPage />
             </button>
           </div>
         </nav>

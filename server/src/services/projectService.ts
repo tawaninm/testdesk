@@ -79,8 +79,9 @@ export async function createProject(
 export async function listProjects(
   pool: Pool,
   userId: string,
+  onlyProjectId?: string,
 ): Promise<ProjectSummary[]> {
-  const rows = await listUserProjects(pool, userId, OPEN_BUG_STATUSES);
+  const rows = await listUserProjects(pool, userId, OPEN_BUG_STATUSES, onlyProjectId);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -122,6 +123,8 @@ export async function listMembers(pool: Pool, projectId: string): Promise<Member
   return listProjectMembers(pool, projectId);
 }
 
+const alreadyMember = () => new ConflictError("already_member", "User is already a member of this project");
+
 export async function addMember(
   pool: Pool,
   projectId: string,
@@ -131,13 +134,17 @@ export async function addMember(
   if (!user) {
     throw new NotFoundError();
   }
+  if (!user.emailVerified) { // never reaches the insert, also when the membership is being removed at this moment
+    if (await findProjectMembership(pool, projectId, user.id)) throw alreadyMember();
+    throw new ConflictError("email_not_verified", "This person has not verified their email yet");
+  }
 
   const role: Role = input.role ?? "member";
   try {
     await insertMember(pool, projectId, user.id, role);
   } catch (err) {
     if (isUniqueViolation(err)) {
-      throw new ConflictError("already_member", "User is already a member of this project");
+      throw alreadyMember();
     }
     throw err;
   }

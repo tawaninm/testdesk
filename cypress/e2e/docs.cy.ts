@@ -4,6 +4,7 @@ import { button, checkEveryWidth, expectAnnounced, expectNoSidewaysScroll, signu
 describe("docs", () => {
   it("are read without an account, from the login page, also when the API is down", () => {
     cy.visit("/login");
+    cy.contains("a", "Read the docs").should("be.visible"); // else the cut hits the question who is logged in
     cy.intercept("/api/**", { forceNetworkError: true });
     cy.contains("a", "Read the docs").click();
     cy.location("pathname").should("eq", "/docs");

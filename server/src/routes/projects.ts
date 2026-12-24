@@ -1,8 +1,9 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
 import { NotFoundError, UnauthenticatedError } from "../errors.ts";
-import { requireProjectOwner } from "../middleware/projectMember.ts";
+import { rejectToken, requireProjectOwner } from "../middleware/projectMember.ts";
 import { validateBody } from "../middleware/validateBody.ts";
+import { limitMemberTries } from "../services/authService.ts";
 import {
   addMember,
   createProject,
@@ -17,24 +18,28 @@ import {
 
 export interface ProjectsRouterDeps {
   pool: Pool;
-  requireSession: RequestHandler;
+  requireAuth: RequestHandler;
 }
 
 /**
- * Collection routes for `/api/projects` (session required, not scoped to one projectId).
+ * Collection routes for `/api/projects` (session or API token, not scoped to one projectId).
  */
-export function createProjectsRouter({ pool, requireSession }: ProjectsRouterDeps): Router {
+export function createProjectsRouter({ pool, requireAuth }: ProjectsRouterDeps): Router {
   const router = Router();
 
-  router.get("/projects", requireSession, async (req, res) => {
+  router.get("/projects", requireAuth, async (req, res) => {
     if (!req.user) {
       throw new UnauthenticatedError();
     }
-    const projects = await listProjects(pool, req.user.id);
+    if (req.tokenScope !== undefined && !req.project) {
+      throw new UnauthenticatedError();
+    }
+    const onlyProjectId = req.tokenScope !== undefined ? req.project?.projectId : undefined;
+    const projects = await listProjects(pool, req.user.id, onlyProjectId);
     res.status(200).json(projects);
   });
 
-  router.post("/projects", requireSession, validateBody("post", "/projects"), async (req, res) => {
+  router.post("/projects", requireAuth, rejectToken, validateBody("post", "/projects"), async (req, res) => {
     if (!req.user) {
       throw new UnauthenticatedError();
     }
@@ -84,6 +89,10 @@ export function createProjectScopedRouter(pool: Pool): Router {
       if (!req.project) {
         throw new NotFoundError();
       }
+      if (!req.user) {
+        throw new UnauthenticatedError();
+      }
+      await limitMemberTries(pool, req.user.id);
       const member = await addMember(pool, req.project.projectId, req.body as AddMemberInput);
       res.status(201).json(member);
     },

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: testdesk API
-  version: 0.1.0
+  version: 0.3.0
   description: |
     Test cases, test runs and bug reports for small QA teams.
     Every route under /projects/{projectId} answers 404 to a user who is not a member,
@@ -10,6 +10,14 @@ info:
     Mutating requests must carry an Origin header equal to the app origin (CSRF guard).
     Four answers can come from every route and are not repeated below: 400 or 415 `bad_request` (an address or
     encoding that cannot be read), 403 `invalid_origin` (a mutating request from another origin), 413 `payload_too_large` (a body over 100 KB) and 503 `service_unavailable` (database not reachable).
+
+    A program uses an API token of one project instead of a session: `Authorization: Bearer td_...`, without an Origin
+    header. What it does is done in the name of the owner who made it. It reaches `GET /projects` (which then lists only
+    that project) and everything under that project except members, tokens and every DELETE. Any other project is a 404.
+    These answers can come from every route a token is sent to, and are not repeated below either:
+    400 `two_credentials` (a token and a session cookie in one request), 401 `unauthenticated` (unknown or revoked, or its
+    owner left the project), 403 `token_not_allowed` (no token may do this), 403 `token_read_only` (a write with a
+    token of scope `read`) and 429 `token_rate_limited` (over 120 requests in a minute, with Retry-After).
   license:
     name: MIT
     identifier: MIT
@@ -17,11 +25,14 @@ servers:
   - url: /api
 security:
   - session: []
+  - bearer: []
 tags:
   - name: auth
-    description: 'Sign up, log in, log out, current user'
+    description: 'Sign up, log in (password, Google, GitHub), log out, current user, email verification'
   - name: projects
     description: 'Projects, members and the dashboard'
+  - name: tokens
+    description: 'API tokens of a project, for programs and AI assistants'
   - name: cases
     description: 'Test cases and their CSV export'
   - name: runs
@@ -55,6 +66,9 @@ paths:
       tags: [auth]
       operationId: signup
       summary: Create an account and start a session
+      description: |
+        The account starts with `emailVerified: false` and one mail with a link goes to its address. The answer is 201
+        also when that mail could not be sent; `POST /auth/verify-email/resend` tries again.
       security: []
       requestBody:
         required: true
@@ -94,7 +108,7 @@ paths:
               schema: { $ref: '#/components/schemas/User' }
         '400': { $ref: '#/components/responses/Invalid' }
         '401':
-          description: Email or password is wrong (one message for both cases)
+          description: Email or password is wrong. One message for both, and for an account that has no password (Google or GitHub only)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -105,6 +119,7 @@ paths:
       tags: [auth]
       operationId: logout
       summary: End the current session
+      security: [{ session: [] }]
       responses:
         '204': { description: Logged out; session row deleted and cookie cleared }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -114,6 +129,7 @@ paths:
       tags: [auth]
       operationId: me
       summary: The logged-in user
+      security: [{ session: [] }]
       responses:
         '200':
           description: Current user
@@ -121,6 +137,148 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/providers:
+    get:
+      tags: [auth]
+      operationId: listLoginProviders
+      summary: The providers that are set up here; the pages show a link for each
+      security: []
+      responses:
+        '200':
+          description: Zero to two providers, Google first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: { $ref: '#/components/schemas/LoginProvider' }
+
+  /auth/oauth/{provider}/start:
+    parameters:
+      - $ref: '#/components/parameters/provider'
+    get:
+      tags: [auth]
+      operationId: startOAuth
+      summary: Send the browser to Google or GitHub
+      description: |
+        Opened by the browser itself (a link, not `fetch`), so every outcome except 404 is a redirect.
+        Authorization Code with PKCE (S256). State and code verifier are 32 random bytes each. The database keeps only
+        their sha256, for 10 minutes; the code verifier itself is in the cookie, so only this browser can finish the login.
+        The callback address sent to the provider is made from the configured app origin, never from request headers.
+        Start and callback together: 40 per IP in 15 minutes; over that the redirect goes to `/login?oauth=limited`.
+      security: []
+      parameters:
+        - name: next
+          in: query
+          description: |
+            Page of the app to open after the login: a path with query and hash. Anything that is not one, that points to
+            `/api`, or that is longer than 2,000 characters counts as `/`; it is never an error.
+          schema: { type: string }
+      responses:
+        '302':
+          description: To the provider, or to `/login?oauth=<reason>` (see the callback)
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            Set-Cookie: { $ref: '#/components/headers/OAuthCookie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /auth/oauth/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/provider'
+    get:
+      tags: [auth]
+      operationId: finishOAuth
+      summary: Where Google or GitHub sends the browser back to
+      description: |
+        Every outcome except 404 is a redirect that starts with the configured app origin, and clears the login cookie.
+
+        Whose account it is:
+        1. Provider and subject are known: that account, whatever email the provider names today.
+        2. Otherwise the provider must call the email verified (Google `email_verified`; GitHub the `primary` address with
+           `verified`). If not: no account, no link, `unverified`.
+        3. An account has this email (ignoring case) and it was verified before: the identity is linked to it, nothing else changes.
+           If another subject of the same provider is linked to it already, the address has a new owner there: no link, `taken`.
+        4. An account has this email and it was never verified: somebody else may have made it. In one transaction its
+           password is removed, its sessions and mail links are deleted, its API tokens are revoked, its name becomes the provider's, its email counts as
+           verified, and the identity is linked.
+        5. No account: one is made, verified, without a password. Two callbacks at once make one account.
+
+        On failure the browser goes to `/login?oauth=<reason>`, with `&next=` when the state was good, and gets no session:
+        - `cancelled`: the user said no at the provider
+        - `expired`: state missing, wrong, older than 10 minutes, used before, of the other provider, or from another browser
+        - `unverified`: rule 2
+        - `taken`: rule 3, the account belongs to another person at this provider
+        - `limited`: over the limit per IP
+        - `failed`: anything else, such as a provider that refuses, breaks or does not answer within 5 seconds, or a database that is away
+      security: []
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string }, description: '`access_denied` when the user pressed Cancel' }
+      responses:
+        '302':
+          description: To the page asked for at the start, logged in; or to `/login?oauth=<reason>`
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Confirm the email of the logged-in account with the token from the mail
+      security: [{ session: [] }]
+      description: |
+        The mail links to `/verify-email#token=<token>`; that page sends this request, so opening the link alone (a mail
+        scanner does) changes nothing. The token works once, for 30 minutes, and only in a session of its own account: a
+        stranger who signed up with somebody's address cannot get it confirmed by that person's click.
+        An account that is verified already gets 200 whatever the token, so sending twice is harmless.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: '`invalid_token`: wrong, used, over 30 minutes old, or of another account (one answer for all four)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /auth/verify-email/resend:
+    post:
+      tags: [auth]
+      operationId: resendVerification
+      summary: Send the verification mail again, at most 3 times in an hour
+      security: [{ session: [] }]
+      description: |
+        Earlier links keep working until they end. An account that is verified already gets 204 and no mail.
+        Sign-ups and this request share one limit per IP, 20 in 15 minutes, because each sends a mail.
+      responses:
+        '204': { description: The mail service took the mail }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502':
+          description: '`mail_not_sent`: the mail service refused, broke, did not answer within 5 seconds, or is not set up'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /projects:
     get:
@@ -140,6 +298,7 @@ paths:
       tags: [projects]
       operationId: createProject
       summary: Create a project; the creator becomes its owner
+      security: [{ session: [] }]
       requestBody:
         required: true
         content:
@@ -173,6 +332,7 @@ paths:
       tags: [projects]
       operationId: deleteProject
       summary: Soft-delete a project (owner only)
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -186,6 +346,7 @@ paths:
       tags: [projects]
       operationId: listMembers
       summary: Members of a project
+      security: [{ session: [] }]
       responses:
         '200':
           description: Members
@@ -200,6 +361,10 @@ paths:
       tags: [projects]
       operationId: addMember
       summary: Add a registered user by email (owner only)
+      security: [{ session: [] }]
+      description: |
+        409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
+        Each person has 30 tries in 15 minutes over all their projects, whatever the answer.
       requestBody:
         required: true
         content:
@@ -222,6 +387,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /projects/{projectId}/members/{userId}:
     parameters:
@@ -234,12 +400,72 @@ paths:
       tags: [projects]
       operationId: removeMember
       summary: Remove a member (owner only; the last owner cannot be removed)
+      security: [{ session: [] }]
       responses:
         '204': { description: Removed }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /projects/{projectId}/tokens:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+    get:
+      tags: [tokens]
+      operationId: listTokens
+      summary: API tokens that work, newest first (owner only)
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The tokens, without their values
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ApiToken' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [tokens]
+      operationId: createToken
+      summary: Create an API token (owner only)
+      security: [{ session: [] }]
+      description: The answer is the only place that ever holds `token`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiTokenInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NewApiToken' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /projects/{projectId}/tokens/{tokenId}:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+      - name: tokenId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [tokens]
+      operationId: revokeToken
+      summary: Revoke an API token (owner only); its next request gets 401
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /projects/{projectId}/cases:
     parameters:
@@ -351,6 +577,7 @@ paths:
       tags: [cases]
       operationId: deleteCase
       summary: Soft-delete a test case
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -621,6 +848,7 @@ paths:
       tags: [bugs]
       operationId: deleteBug
       summary: Soft-delete a bug report
+      security: [{ session: [] }]
       responses:
         '204': { description: Deleted }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -685,13 +913,23 @@ components:
       in: cookie
       name: sid
       description: httpOnly, Secure, SameSite=Lax, 7 days. Only a SHA-256 hash of the value is stored.
+    bearer:
+      type: http
+      scheme: bearer
+      description: An API token of one project, td_<random 32 bytes, base64url>. Only a SHA-256 hash of it is stored.
 
   headers:
+    Location:
+      schema: { type: string }
+    OAuthCookie:
+      description: __Host-oauth=<code verifier, 43 characters>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600
+      schema: { type: string }
     SessionCookie:
       description: sid=<random 32 bytes, base64url>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800
       schema: { type: string }
 
   parameters:
+    provider: { name: provider, in: path, required: true, schema: { $ref: '#/components/schemas/LoginProvider' }, description: 'A provider that is unknown or not set up here answers 404' }
     projectId: { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
     caseId: { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
     runId: { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -779,13 +1017,16 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 1, maxLength: 128 }
 
+    LoginProvider: { type: string, enum: [google, github] }
+
     User:
       type: object
-      required: [id, email, displayName]
+      required: [id, email, displayName, emailVerified]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
         displayName: { type: string }
+        emailVerified: { type: boolean, description: 'While false, nobody can add this account to a project' }
 
     ProjectInput:
       type: object
@@ -822,6 +1063,36 @@ components:
         email: { type: string, format: email }
         displayName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+
+    TokenScope: { type: string, enum: [read, write] }
+
+    ApiTokenInput:
+      type: object
+      required: [name, scope]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        scope: { $ref: '#/components/schemas/TokenScope' }
+
+    ApiToken:
+      type: object
+      required: [id, name, scope, prefix, createdBy, createdAt, lastUsedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        scope: { $ref: '#/components/schemas/TokenScope' }
+        prefix: { type: string, description: 'The first 9 characters of the token' }
+        createdBy: { type: string, description: 'Display name of the owner who made it' }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+
+    NewApiToken:
+      allOf:
+        - $ref: '#/components/schemas/ApiToken'
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: 'td_<random 32 bytes, base64url>. Shown this once' }
 
     Step:
       type: object

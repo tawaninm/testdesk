@@ -2,12 +2,19 @@ import type { components, operations } from "../../../shared/api.ts";
 
 export type User = components["schemas"]["User"];
 export type SignupInput = components["schemas"]["SignupInput"];
+export type LoginProvider = components["schemas"]["LoginProvider"];
+export type LoginProvidersResponse =
+  operations["listLoginProviders"]["responses"]["200"]["content"]["application/json"];
 export type LoginInput = components["schemas"]["LoginInput"];
 export type Project = components["schemas"]["Project"];
 export type ProjectInput = components["schemas"]["ProjectInput"];
 export type ProjectSummary = components["schemas"]["ProjectSummary"];
 export type Member = components["schemas"]["Member"];
 export type AddMemberInput = operations["addMember"]["requestBody"]["content"]["application/json"];
+export type TokenScope = components["schemas"]["TokenScope"];
+export type ApiTokenInput = components["schemas"]["ApiTokenInput"];
+export type ApiToken = components["schemas"]["ApiToken"];
+export type NewApiToken = components["schemas"]["NewApiToken"];
 export type Priority = components["schemas"]["Priority"];
 export type Step = components["schemas"]["Step"];
 export type TestCase = components["schemas"]["TestCase"];
@@ -118,6 +125,12 @@ function isErrorBody(value: unknown): value is ErrorBody {
   return typeof rec.code === "string" && typeof rec.message === "string";
 }
 
+/** Asked before every write that is not about logging in. False: it is not sent, and counts as logged out. */
+let mayWrite: () => true | Promise<boolean> = () => true;
+export function setWriteGuard(guard: typeof mayWrite): void {
+  mayWrite = guard;
+}
+
 export async function apiRequest<T>(
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
@@ -132,6 +145,13 @@ export async function apiRequest<T>(
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(options.body);
+  }
+
+  if (method !== "GET" && !path.startsWith("/auth/")) {
+    const allowed = mayWrite();
+    if (allowed !== true && !(await allowed)) {
+      throw new ApiError({ status: 401, code: "unauthenticated", message: "Your session ended" });
+    }
   }
 
   let response: Response;
@@ -236,6 +256,15 @@ export const api = {
   logout(): Promise<void> {
     return apiRequest<void>("POST", "/auth/logout", { skipAuthRedirect: true });
   },
+  loginProviders(): Promise<LoginProvidersResponse> {
+    return apiRequest<LoginProvidersResponse>("GET", "/auth/providers", { skipAuthRedirect: true });
+  },
+  verifyEmail(token: string): Promise<User> {
+    return apiRequest<User>("POST", "/auth/verify-email", { body: { token }, skipAuthRedirect: true });
+  },
+  resendVerification(): Promise<void> {
+    return apiRequest<void>("POST", "/auth/verify-email/resend");
+  },
   listProjects(): Promise<ProjectSummary[]> {
     return apiRequest<ProjectSummary[]>("GET", "/projects");
   },
@@ -260,6 +289,20 @@ export const api = {
     return apiRequest<void>(
       "DELETE",
       `/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+    );
+  },
+  listTokens(projectId: string): Promise<ApiToken[]> {
+    return apiRequest<ApiToken[]>("GET", `/projects/${encodeURIComponent(projectId)}/tokens`);
+  },
+  createToken(projectId: string, input: ApiTokenInput): Promise<NewApiToken> {
+    return apiRequest<NewApiToken>("POST", `/projects/${encodeURIComponent(projectId)}/tokens`, {
+      body: input,
+    });
+  },
+  revokeToken(projectId: string, tokenId: string): Promise<void> {
+    return apiRequest<void>(
+      "DELETE",
+      `/projects/${encodeURIComponent(projectId)}/tokens/${encodeURIComponent(tokenId)}`,
     );
   },
   listCases(projectId: string, params: ListCasesParams = {}): Promise<ListCasesResponse> {

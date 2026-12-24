@@ -6,7 +6,7 @@ import { DEMO_USERS } from "../../../shared/demo.ts";
 import type { LogFn } from "../app.ts";
 import { ConflictError, RateLimitedError, UnauthenticatedError } from "../errors.ts";
 import {
-  createSession,
+  createSessionForPassword,
   createUserWithSession,
   deleteExpiredAuthRows,
   deleteLoginAttempt,
@@ -15,6 +15,7 @@ import {
   findUserByEmail,
   getLoginAttemptStats,
   insertLoginAttempt,
+  takeMemberAttempt,
   takeSignupAttempt,
   type LoginAttemptStats,
 } from "../repositories/authRepository.ts";
@@ -52,7 +53,7 @@ export function hashSessionToken(sid: string): Buffer {
   return createHash("sha256").update(sid).digest();
 }
 
-function generateSessionToken(): string {
+export function generateSessionToken(): string {
   return randomBytes(SESSION_TOKEN_BYTES).toString("base64url");
 }
 
@@ -117,10 +118,29 @@ export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, ARGON2_OPTIONS);
 }
 
-/** Every attempt counts, also one for an address that is taken: the answer 409 tells that the account exists. */
-export async function signupUser(pool: Pool, input: SignupInput, ip: string, limitPerIp: number): Promise<AuthResult> {
-  const waitSeconds = await takeSignupAttempt(pool, ip, limitPerIp);
+/** One limit for sign-ups and "Send again", because each of them sends a mail to an address that nobody has verified. */
+export async function limitMailsPerIp(pool: Pool, ip: string, limit: number): Promise<void> {
+  const waitSeconds = await takeSignupAttempt(pool, ip, limit);
   if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+}
+
+const MEMBER_TRIES_PER_USER = 30;
+
+/** Adding a member tells whether an address has an account here, so nobody gets to ask that for a whole list. */
+export async function limitMemberTries(pool: Pool, userId: string): Promise<void> {
+  const waitSeconds = await takeMemberAttempt(pool, userId, MEMBER_TRIES_PER_USER);
+  if (waitSeconds !== null) throw new RateLimitedError(withinWindow(waitSeconds));
+}
+
+/** Every attempt counts, also one for an address that is taken: the answer 409 tells that the account exists. */
+export async function signupUser(
+  pool: Pool,
+  input: SignupInput,
+  ip: string,
+  limitPerIp: number,
+  emailTokenHash?: Buffer,
+): Promise<AuthResult> {
+  await limitMailsPerIp(pool, ip, limitPerIp);
 
   const passwordHash = await hashPassword(input.password);
   const sid = generateSessionToken();
@@ -132,6 +152,7 @@ export async function signupUser(pool: Pool, input: SignupInput, ip: string, lim
       passwordHash,
       displayName: input.displayName,
       sessionHash,
+      emailTokenHash,
     });
     return { user, sid };
   } catch (err) {
@@ -164,11 +185,17 @@ export async function loginUser(
 
     const user = await findUserByEmail(pool, input.email);
     const passwordMatches = await argon2.verify(
-      user ? user.passwordHash : DUMMY_PASSWORD_HASH,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
       input.password,
     );
 
-    if (!user || !passwordMatches) {
+    const sid = generateSessionToken();
+    const loggedIn =
+      passwordMatches &&
+      user?.passwordHash != null &&
+      (await createSessionForPassword(pool, hashSessionToken(sid), user.id, user.passwordHash));
+
+    if (!loggedIn) {
       keepAttempt = true;
       emitFailedLoginLog(log, input.email, ip);
       throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE, "invalid_credentials");
@@ -177,13 +204,10 @@ export async function loginUser(
     await deleteLoginAttempt(pool, attemptId);
     attemptDeleted = true;
 
-    const sid = generateSessionToken();
-    const sessionHash = hashSessionToken(sid);
-    await createSession(pool, sessionHash, user.id);
     await deleteExpiredAuthRows(pool);
 
     return {
-      user: { id: user.id, email: user.email, displayName: user.displayName },
+      user: { id: user.id, email: user.email, displayName: user.displayName, emailVerified: user.emailVerified },
       sid,
     };
   } catch (err) {
