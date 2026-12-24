@@ -43,7 +43,7 @@ describe("docs", () => {
     cy.request("/llms.txt").then(({ body, headers }) => {
       expect(headers["content-type"]).to.match(/^text\/plain/);
       const paths = [...String(body).matchAll(/\(https:\/\/testdesk-five\.vercel\.app(\/[^)]+)\)/g)].map((m) => m[1]!);
-      expect(paths).to.deep.equal(["/docs.md", "/skill.md", "/openapi.yaml"]);
+      expect(paths).to.deep.equal(["/docs.md", "/connect-ai.md", "/skill.md", "/openapi.yaml"]);
       for (const path of paths) cy.request(path).its("body").should("not.contain", "<!doctype html>");
     });
   });
@@ -56,6 +56,39 @@ describe("docs", () => {
     checkEveryWidth();
     cy.viewport(320, 640);
     expectNoSidewaysScroll();
+  });
+
+  it("Connect an AI assistant has its own page: a part for each assistant, and every command can be copied", () => {
+    cy.visit("/docs#for-ai-assistants");
+    cy.intercept("/api/**", { forceNetworkError: true });
+    cy.contains("nav a", "Connect an AI assistant").click();
+    cy.location("pathname").should("eq", "/docs/ai");
+    cy.contains("h1", "Connect an AI assistant").should("be.visible");
+    cy.title().should("eq", "Connect an AI assistant | testdesk");
+    cy.contains('nav a[aria-current="page"]', "Connect an AI assistant").should("be.visible");
+    for (const part of ["Claude Code", "agy", "Another assistant"]) cy.contains("article h2", part).should("exist");
+    cy.window().then((win) => { cy.stub(win.navigator.clipboard, "writeText").as("copied").resolves(); });
+    cy.get("article pre").should("have.length.at.least", 6).each(($pre) => {
+      cy.wrap($pre).parent().within(() => {
+        cy.contains("button", "Copy").click();
+        cy.contains('[aria-live="polite"]', "Copied").should("be.visible");
+      });
+      cy.get("@copied").should("have.been.calledWithExactly", $pre.text());
+    });
+    cy.get("article pre").then(($all) => { // a screen reader hears which command a button copies
+      const names = $all.toArray().map((pre) => pre.getAttribute("aria-label"));
+      expect(new Set(names).size, names.join(", ")).to.equal(names.length);
+    });
+    checkEveryWidth();
+  });
+
+  it("a command that the browser refuses to copy says so next to it", () => {
+    cy.visit("/docs/ai");
+    cy.window().then((win) => { cy.stub(win.navigator.clipboard, "writeText").rejects(new Error("denied")); });
+    cy.get("article pre").first().parent().within(() => {
+      cy.contains("button", "Copy").click();
+      cy.contains('[aria-live="polite"]', "Could not copy").should("be.visible");
+    });
   });
 
   it("the top bar of the app has a link, at 320 px too", () => {

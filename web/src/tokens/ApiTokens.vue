@@ -9,6 +9,7 @@ import { focusFirstInvalid } from "../components/focus-first-invalid.ts";
 import FormField from "../components/FormField.vue";
 import { langOf } from "../components/lang.ts";
 import { refocus } from "../components/refocus.ts";
+import ConnectAssistant from "./ConnectAssistant.vue";
 import { useToastStore } from "../stores/toast.ts";
 import { IconAdd, IconCancel, IconCopy, IconDelete, IconDone } from "../icons.ts";
 
@@ -243,7 +244,8 @@ async function handleRevoke(): Promise<void> {
       </h2>
       <p class="api-tokens-intro muted">
         A program or an AI assistant with a token can use this project without your password.
-        <RouterLink to="/docs#api-tokens">How to use one</RouterLink>
+        <RouterLink to="/docs#api-tokens">How to use one</RouterLink>,
+        <RouterLink to="/docs/ai">Connect an AI assistant</RouterLink>
       </p>
     </div>
 
@@ -332,7 +334,7 @@ async function handleRevoke(): Promise<void> {
       <div class="dialog-content">
         <p>
           It is shown this once. Whoever has it can
-          {{ createdTokenScope === "write" ? "read and change" : "read" }} this project.
+          {{ createdTokenScope === "write" ? "read and change" : "read" }} this project, so keep it out of chats and code.
         </p>
         <FormField id="created-token-value" label="Token">
           <template #default="{ inputId }">
@@ -356,6 +358,9 @@ async function handleRevoke(): Promise<void> {
           <button type="button" class="btn btn-primary" @click="handleCopy">
             <IconCopy />Copy
           </button>
+        </div>
+        <ConnectAssistant v-if="createdTokenValue" :token="createdTokenValue" />
+        <div class="dialog-actions">
           <button type="button" class="btn" @click="closeCreatedDialog">
             <IconDone />Done
           </button>

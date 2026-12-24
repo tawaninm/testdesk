@@ -48,7 +48,7 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 
 ## Results on 24 December 2026
 
-- 559 unit and API tests, 231 Cypress tests, 29 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
+- 559 unit and API tests, 234 Cypress tests, 29 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
 - The same Postman collection passes against the live app.
 - Claude Code tested a small coffee shop through testdesk in five situations, three times each: normal results, a bug that is known already, a page behind a login, a colleague who was faster, and an order hidden in a test case. The database had the right answer 15 of 15 times. It was 15 of 15 without the skill too, so these situations do not show what the skill adds to the short instructions of the server. Raw result: [docs/ai-eval.json](docs/ai-eval.json).
 - Lighthouse on the login page: performance 99 on mobile and 100 on desktop, accessibility 100.
