@@ -11,7 +11,7 @@ import { app, newCase, newProject, newRun, ok, setResult, signup, type S } from 
 
 const PROGRAM = "mcp/src/index.ts";
 const READS = ["get_project", "list_cases", "get_case", "list_runs", "get_run", "list_bugs"];
-const WRITES = ["start_run", "record_result", "file_bug"];
+const WRITES = ["create_case", "start_run", "record_result", "file_bug"];
 const MADE_UP = `td_${"a".repeat(43)}`;
 
 let api: Server;
@@ -97,7 +97,7 @@ type Filed = { created: boolean; bug: S["Bug"] };
 const report = { title: "Pay does nothing", stepsToReproduce: "1. Press Pay", expected: "Receipt", actual: "No answer", severity: "major" };
 
 describe("the tools", () => {
-  it("are nine: none deletes, none touches members or tokens, none takes a project or an address", async () => {
+  it("are ten: none deletes, none touches members or tokens, none takes a project or an address", async () => {
     const { client } = await assistant(MADE_UP);
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([...READS, ...WRITES].sort());
@@ -136,6 +136,24 @@ describe("the tools", () => {
     expect(ok<Page<S["Bug"]>>(await owner.get(`${base}/bugs`), 200).total).toBe(1);
   });
 
+  it("write a test case, and after an answer that never came say to search before sending it again", async () => {
+    const { client: owner, base, token } = await project();
+    const ai = await assistant(token.token);
+    const input = { title: "Pay by card", preconditions: "One item in the cart", expectedResult: "A receipt", priority: "high",
+      steps: [{ action: "Press Pay", expected: "The card form opens" }, { action: "Send the card" }], tags: ["checkout"] };
+    const made = await ai.call<S["TestCase"]>("create_case", input);
+    expect(made).toMatchObject({ title: input.title, preconditions: input.preconditions, priority: "high", tags: ["checkout"] });
+    expect(made.steps.map((s) => s.action)).toEqual(["Press Pay", "Send the card"]);
+    expect(ok<S["TestCase"]>(await owner.get(`${base}/cases/${made.id}`), 200)).toMatchObject({ title: input.title });
+    await ai.misused("create_case", { ...input, steps: [] });
+    await ai.misused("create_case", { ...input, tags: ["a,b"] });
+
+    const gone = await assistant(MADE_UP, "http://127.0.0.1:1");
+    const lost = await gone.refused("create_case", input);
+    expect(lost.error.code).toBe("unreachable");
+    expect(lost.error.message).toMatch(/list_cases/);
+  });
+
   it("a requestId used before for something else says that nothing new was filed", async () => {
     const { token } = await project();
     const ai = await assistant(token.token);
@@ -163,6 +181,8 @@ describe("the tools", () => {
     expect((await ai.call<Page<S["TestCase"]>>("list_cases")).total).toBe(1);
     expect((await ai.refused("start_run", { name: "Run", type: "smoke", caseIds: [tc.id] })).error.code).toBe("token_read_only");
     expect((await ai.refused("file_bug", { ...report, requestId: "1" })).error.code).toBe("token_read_only");
+    const another = { title: "Another", steps: [{ action: "Look" }], expectedResult: "It works", priority: "low" };
+    expect((await ai.refused("create_case", another)).error.code).toBe("token_read_only");
   });
 
   it("stop working on the call after the token is revoked", async () => {
