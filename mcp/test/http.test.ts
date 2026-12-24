@@ -158,6 +158,27 @@ describe("the address itself", () => {
     expect((await post(auth)).status).toBe(200);
   });
 
+  it("takes one message at a time, so the limit of requests counts what is done", async () => {
+    const { token } = await project();
+    const batch = await post({ Authorization: `Bearer ${token}` }, Array.from({ length: 100 }, (_, i) => ({ ...listTools, id: i })));
+    expect(batch.status).toBe(400);
+    expect(((await batch.json()) as { error: { code: number } }).error.code).toBe(-32600);
+  });
+
+  it("keeps no line open: a subscription is refused at once", async () => {
+    const { token } = await project();
+    const version = "2026-07-28";
+    const res = await fetch(url, {
+      method: "POST", signal: AbortSignal.timeout(5_000),
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}`,
+        "MCP-Protocol-Version": version, "MCP-Method": "subscriptions/listen" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "subscriptions/listen", params: { notifications: { toolsListChanged: true }, _meta: {
+        "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientInfo": { name: "probe", version: "1.0.0" },
+        "io.modelcontextprotocol/clientCapabilities": {} } } }),
+    });
+    expect(await res.json()).toMatchObject({ id: 7, error: { code: -32601 } });
+  });
+
   it("has written no token into the log", async () => {
     const { token } = await project();
     await (await connect(token)).call("list_cases");

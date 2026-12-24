@@ -60,6 +60,17 @@ function toWebRequest(req: Request, signal: AbortSignal): globalThis.Request {
   });
 }
 
+/**
+ * What this address does not take, as a JSON-RPC error: a batch would do a hundred things and count as one request,
+ * and a subscription holds its answer open until the function runs out of time.
+ */
+function refusal(message: unknown) {
+  if (Array.isArray(message)) return { id: null, error: { code: -32600, message: "Send one message per request" } };
+  const { id = null, method } = (message ?? {}) as { id?: unknown; method?: unknown };
+  if (method === "subscriptions/listen") return { id, error: { code: -32601, message: "This server sends no notifications" } };
+  return null;
+}
+
 const requireBearerPresent: RequestHandler = (req, _res, next) => {
   if (req.credential?.kind !== "token") {
     next(new UnauthenticatedError(MISSING_TOKEN_MESSAGE));
@@ -87,6 +98,12 @@ export function createMcpRouter({ requireAuth, dispatch }: McpRouterDeps): Route
 
     if (req.credential?.kind !== "token" || !req.project) {
       throw new UnauthenticatedError(MISSING_TOKEN_MESSAGE);
+    }
+
+    const refused = refusal(req.body);
+    if (refused) {
+      res.status(400).json({ jsonrpc: "2.0", ...refused });
+      return;
     }
 
     const abortController = new AbortController();
