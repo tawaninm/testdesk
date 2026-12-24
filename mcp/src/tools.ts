@@ -9,6 +9,7 @@ type BugInput = components["schemas"]["BugInput"];
 type RunCase = components["schemas"]["RunCase"];
 type RunDetail = components["schemas"]["RunDetail"];
 type TestCase = components["schemas"]["TestCase"];
+type TestCaseInput = components["schemas"]["TestCaseInput"];
 type ListCasesQuery = NonNullable<operations["listCases"]["parameters"]["query"]>;
 type ListCasesResponse = operations["listCases"]["responses"]["200"]["content"]["application/json"];
 type ListRunsQuery = NonNullable<operations["listRuns"]["parameters"]["query"]>;
@@ -30,6 +31,10 @@ const MAX_INT32 = 2_147_483_647;
 
 const pageSchema = z.number().int().min(1).optional();
 const pageSizeSchema = z.number().int().min(1).max(100).optional();
+const stepSchema = z.strictObject({
+  action: z.string().min(1).max(1000),
+  expected: z.string().max(1000).optional(),
+});
 
 function jsonResult(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
@@ -110,6 +115,62 @@ export function registerTools(server: McpServer, api: ApiClient): void {
           segments: ["cases", caseId],
         }),
       ),
+  );
+
+  server.registerTool(
+    "create_case",
+    {
+      title: "Create test case",
+      description: `Create a new test case in the project. Search list_cases for the subject first so you do not write a duplicate, and cover one behaviour per case. ${UNTRUSTED_DATA_NOTICE}`,
+      inputSchema: z.strictObject({
+        title: z.string().min(1).max(200),
+        preconditions: z.string().max(2000).optional(),
+        steps: z.array(stepSchema).min(1).max(50),
+        expectedResult: z.string().min(1).max(2000),
+        priority: z.enum(["low", "medium", "high", "critical"]),
+        tags: z
+          .array(z.string().min(1).max(50).regex(/^[^,]+$/, "tags must not contain commas"))
+          .max(10)
+          .refine((tags) => new Set(tags).size === tags.length, "tags must be unique")
+          .optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ title, preconditions, steps, expectedResult, priority, tags }) => {
+      const body: TestCaseInput = {
+        title,
+        // API schema requires `expected` on every step; default omitted values to empty string.
+        steps: steps.map((step) => ({ action: step.action, expected: step.expected ?? "" })),
+        expectedResult,
+        priority,
+        ...(preconditions !== undefined ? { preconditions } : {}),
+        ...(tags !== undefined ? { tags } : {}),
+      };
+      const res = await api.projectRequest<TestCase>({
+        method: "POST",
+        segments: ["cases"],
+        body,
+      });
+      if (!res.ok) {
+        if (res.status === 0 && res.error.error.code === "unreachable") {
+          // Case creation is not idempotent: warn the assistant to check before retrying.
+          return errorResult({
+            ...res.error,
+            error: {
+              ...res.error.error,
+              message: `${res.error.error.message} The case may have been saved; search list_cases before sending it again.`,
+            },
+          });
+        }
+        return errorResult(res.error);
+      }
+      return jsonResult(res.data);
+    },
   );
 
   server.registerTool(

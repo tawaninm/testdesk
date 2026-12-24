@@ -1,10 +1,11 @@
 // The same tools at one address, /api/mcp, for assistants without the source code. The token of each request decides
 // everything: nothing is kept between two requests, and the rules are those of the API behind it.
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createInProcessFetch } from "../../server/src/adapters/inProcessFetch.ts";
 import { createApp } from "../../server/src/app.ts";
 import { INSTRUCTIONS } from "../src/instructions.ts";
 import { newCase, newProject, ok, ORIGIN, pool, signup, SOCIAL, type S } from "../../server/test/helpers.ts";
@@ -162,5 +163,36 @@ describe("the address itself", () => {
     await (await connect(token)).call("list_cases");
     expect(logged.join("\n")).not.toContain(token);
     expect(logged.join("\n")).not.toMatch(/td_[A-Za-z0-9_-]{43}/);
+  });
+});
+
+describe("the way from a tool to the API, inside the process", () => {
+  const call = (dispatch: RequestListener, path = "/api/projects/1", init: RequestInit = {}) =>
+    createInProcessFetch(dispatch)(`http://in-process.invalid${path}`, init);
+
+  it("reaches the project API only", async () => {
+    let reached = 0;
+    const count: RequestListener = (_req, res) => { reached++; res.end(); };
+    for (const path of ["/api/auth/me", "/api/projects/../auth/me", "/api/projects/%2e%2e/auth/me", "/api/projectsx/1", "/api/mcp"]) {
+      await expect(call(count, path), path).rejects.toThrow("Only the project API");
+    }
+    expect(reached).toBe(0);
+  });
+
+  it("carries the body both ways, also Thai text in parts", async () => {
+    const echo: RequestListener = (req, res) => {
+      res.statusCode = 201;
+      res.setHeader("X-Length", req.headers["content-length"]!);
+      req.on("data", (part: Buffer) => res.write(part)).on("end", () => res.end("จบ"));
+    };
+    const res = await call(echo, undefined, { method: "POST", body: "กาแฟ " });
+    expect([res.status, res.headers.get("x-length"), await res.text()]).toEqual([201, "13", "กาแฟ จบ"]);
+  });
+
+  it("always ends: when the app throws, closes early or gives no answer in time", async () => {
+    await expect(call(() => { throw new Error("broken"); })).rejects.toThrow("broken");
+    await expect(call((_req, res) => res.destroy())).rejects.toThrow("closed before");
+    await expect(call(() => {}, undefined, { signal: AbortSignal.timeout(50) })).rejects.toThrow(/timeout/i);
+    await expect(call(() => {}, undefined, { signal: AbortSignal.abort() })).rejects.toThrow(/abort/i);
   });
 });

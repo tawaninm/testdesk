@@ -48,13 +48,31 @@ function isProjectsPath(path: string): boolean {
   return lower === "/api/projects" || lower.startsWith("/api/projects/");
 }
 
+export function isMcpPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return lower === "/api/mcp" || lower === "/api/mcp/";
+}
+
 /**
  * Decides the single credential of a request before CSRF checks run.
- * Tokens only exist under `/api/projects`; everywhere else (including `/api/auth/*`)
- * an Authorization header means nothing so Origin checks and session-only routes stay unchanged.
+ * Tokens exist under `/api/projects` and `/api/mcp`. `/api/mcp` never accepts a session cookie
+ * (cookie alone counts as no credential, cookie + bearer is 400 `two_credentials`).
+ * Everywhere else (including `/api/auth/*`) an Authorization header means nothing so Origin checks
+ * and session-only routes stay unchanged.
  */
 export const resolveCredential: RequestHandler = (req, _res, next) => {
   const sid = readCookie(req.headers.cookie, SESSION_COOKIE_NAME);
+
+  if (isMcpPath(req.path)) {
+    const bearer = parseBearerToken(req.headers.authorization);
+    if (bearer !== null && sid !== null) {
+      next(new AppError(400, "two_credentials", "Send either a session cookie or an API token, not both"));
+      return;
+    }
+    req.credential = bearer !== null ? { kind: "token", token: bearer } : { kind: "none" };
+    next();
+    return;
+  }
 
   if (isProjectsPath(req.path)) {
     const bearer = parseBearerToken(req.headers.authorization);
