@@ -1,0 +1,25 @@
+{
+  "name": "testdesk",
+  "version": "0.2.0",
+  "description": "Lets Claude Code test with testdesk: run test cases, record results, report bugs and write cases, with a skill that says how to do it right.",
+  "author": { "name": "tawaninm" },
+  "homepage": "https://testdesk-five.vercel.app/docs#for-ai-assistants",
+  "repository": "https://github.com/tawaninm/testdesk",
+  "license": "MIT",
+  "userConfig": {
+    "api_token": {
+      "type": "string",
+      "title": "API token",
+      "description": "An owner of the project makes one on its Members page. It opens that project only.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "testdesk": {
+      "type": "http",
+      "url": "https://testdesk-five.vercel.app/api/mcp",
+      "headers": { "Authorization": "Bearer ${user_config.api_token}" }
+    }
+  }
+}

@@ -10,7 +10,7 @@ A web app for a small QA team: write test cases, run them, and report what broke
 - **Runs** (regression, smoke, UAT) take a copy of the chosen cases, so later edits do not change history. Results are set with the keys P, F, B and S or with buttons. When two people test the same case, the second one sees the first one's result instead of overwriting it.
 - **Bugs** start from a failed result with the report already filled in, and move through open, in progress, fixed, verified and closed. Only the allowed steps are offered, and every move can be taken back.
 - **Dashboard** with the pass rate of the last runs, bugs that are not fixed yet, and who did what.
-- **AI assistants can test too.** An owner makes an API token for one project, and the [MCP server](#for-ai-assistants) lets Claude Code read the cases, record results and report bugs with it. It has no tool that deletes.
+- **AI assistants can test too.** An owner makes an API token for one project, and the [MCP server](#for-ai-assistants) lets Claude Code read and write cases, record results and report bugs with it. It has no tool that deletes.
 
 Built by one person with AI coding agents. [How it was built](#how-it-was-built) says who did what.
 
@@ -30,14 +30,15 @@ The login page has two demo accounts, one click each. Nok is the tester and Mint
 
 ## For AI assistants
 
-`mcp/` is an MCP server that runs on your computer and calls the API with a token. Make the token on the Members page of a project (owners only), then:
+Make a token on the Members page of a project (owners only). Then type this in Claude Code, which asks for the token:
 
-```bash
-npm ci --prefix mcp
-claude mcp add testdesk --env TESTDESK_URL=https://testdesk-five.vercel.app --env TESTDESK_TOKEN=<the token> -- node <path to this folder>/mcp/src/index.ts
+```text
+/plugin install testdesk --marketplace tawaninm/testdesk
 ```
 
-Needs Node 22.18 or newer. Claude Code keeps the token in its own settings file. Nine tools: `get_project`, `list_cases`, `get_case`, `list_runs`, `get_run`, `list_bugs`, `start_run`, `record_result`, `file_bug`. What the assistant does appears in the name of the owner who made the token, and revoking the token stops it at once.
+The plugin is this repository: [`skills/testdesk`](skills/testdesk/SKILL.md) says how to test, and the MCP server at `/api/mcp` has the tools. Other assistants can use the address or start `mcp/` as a program: [three ways to connect](https://testdesk-five.vercel.app/docs#for-ai-assistants).
+
+Ten tools: `get_project`, `list_cases`, `get_case`, `list_runs`, `get_run`, `list_bugs`, `create_case`, `start_run`, `record_result`, `file_bug`. What the assistant does appears in the name of the owner who made the token, and revoking the token stops it at once.
 
 ## Stack
 
@@ -56,7 +57,8 @@ db/migrations/          schema
 server/src/             routes (HTTP) -> services (rules) -> repositories (SQL)
 server/demo/            sample data
 web/src/                the Vue app
-mcp/                    MCP server for AI assistants, a package of its own
+mcp/                    MCP server for AI assistants, a package of its own; the app serves it at /api/mcp
+skills/testdesk/        how an assistant tests with it; with .claude-plugin/ a Claude Code plugin
 server/test/            integration tests
 cypress/e2e/            browser tests
 docs/                   requirements, screens, test plan (partly in Thai)

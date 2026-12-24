@@ -32,6 +32,8 @@ describe("the live app", () => {
       expect(headers["content-type"]).to.match(/^text\/markdown/);
       expect(body).to.match(/^# testdesk docs/);
     });
+    cy.request("/skill.md").its("body").should("match", /^---\nname: testdesk\n/);
+    cy.request({ method: "POST", url: "/api/mcp", body: {}, failOnStatusCode: false }).its("status").should("eq", 401);
     cy.request("/llms.txt").its("headers.content-type").should("match", /^text\/plain/);
     cy.request("/openapi.yaml").its("body").should("match", /^openapi: 3\.1/);
     cy.visit("/docs");

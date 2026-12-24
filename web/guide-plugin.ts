@@ -35,6 +35,7 @@ const llms = `# testdesk
 ## Docs
 
 - [Guide](${APP}/docs.md): how to use the app, the words it uses, and how to call the API
+- [Skill](${APP}/skill.md): how an assistant tests with it, step by step
 - [OpenAPI contract](${APP}/openapi.yaml): every request, field and limit of the JSON API
 
 ## Optional
@@ -49,7 +50,8 @@ export function guide(): Plugin {
     load: (id) => (id === "\0guide" ? `export default ${JSON.stringify(render(read("docs/guide.md")))}` : undefined),
     generateBundle() {
       for (const [fileName, source] of [
-        ["docs.md", read("docs/guide.md")], ["openapi.yaml", read("contract/openapi.yaml")], ["llms.txt", llms],
+        ["docs.md", read("docs/guide.md")], ["skill.md", read("skills/testdesk/SKILL.md")],
+        ["openapi.yaml", read("contract/openapi.yaml")], ["llms.txt", llms],
       ] as const) this.emitFile({ type: "asset", fileName, source });
     },
   };

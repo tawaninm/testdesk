@@ -61,3 +61,14 @@ describe("the instructions", () => {
     expect(named.filter((word) => !words.has(word))).toEqual([]);
   });
 });
+
+describe("the plugin", () => {
+  const json = (path: string) => JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+
+  it("has the version of the server, asks for the token as a secret, and holds none", () => {
+    const plugin = json(".claude-plugin/plugin.json");
+    expect(plugin.version).toBe(json("mcp/package.json").version);
+    expect(plugin.userConfig).toMatchObject({ api_token: { sensitive: true } });
+    expect(plugin.mcpServers).toMatchObject({ testdesk: { headers: { Authorization: "Bearer ${user_config.api_token}" } } });
+  });
+});

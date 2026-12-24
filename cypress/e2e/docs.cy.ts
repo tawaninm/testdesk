@@ -43,7 +43,7 @@ describe("docs", () => {
     cy.request("/llms.txt").then(({ body, headers }) => {
       expect(headers["content-type"]).to.match(/^text\/plain/);
       const paths = [...String(body).matchAll(/\(https:\/\/testdesk-five\.vercel\.app(\/[^)]+)\)/g)].map((m) => m[1]!);
-      expect(paths).to.deep.equal(["/docs.md", "/openapi.yaml"]);
+      expect(paths).to.deep.equal(["/docs.md", "/skill.md", "/openapi.yaml"]);
       for (const path of paths) cy.request(path).its("body").should("not.contain", "<!doctype html>");
     });
   });
