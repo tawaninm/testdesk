@@ -20,7 +20,7 @@ It was also my first project with Vue and Cypress.
 - Runs of three kinds: regression, smoke and UAT. A result takes one key: P, F, B or S.
 - A bug report that starts from the failed result with the steps already filled in.
 - A dashboard with the pass rate of the last runs and the bugs that are not fixed yet.
-- Login with a password, Google or GitHub, and a mail that verifies the address.
+- Login with a password, Google or GitHub. Projects are shared only between people whose email is verified.
 - API tokens for one project, and an MCP server through which an AI assistant reads cases, records results and reports bugs.
 
 ## Decisions
@@ -48,7 +48,7 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 
 ## Results on 24 December 2026
 
-- 550 unit and API tests, 228 Cypress tests, 11 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
+- 559 unit and API tests, 231 Cypress tests, 11 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
 - The same Postman collection passes against the live app.
 - Lighthouse on the login page: performance 99 on mobile and 100 on desktop, accessibility 100.
 - The UX audit and two code reviews of the first version found 25 critical and major defects. All were fixed, each after a failing test.

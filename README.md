@@ -84,7 +84,7 @@ python scripts/verify.py mcp         # starts the MCP server and talks to it as 
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18: 550 unit and API tests, 228 browser tests, 105 Postman checks and 11 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 231 browser tests, 105 Postman checks and 11 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.
