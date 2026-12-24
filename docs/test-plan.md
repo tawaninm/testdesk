@@ -20,7 +20,7 @@
 | AC9 | ไม่มี scroll แนวนอนที่ 375, 768, 1280; axe ไม่พบ serious/critical ทุกหน้าและทุก state ที่เปิดได้ (dialog, error) | e2e | `cypress/e2e/a11y.cy.ts` |
 | AC10 | Postman collection ผ่านกับ URL จริง | api-prod | `postman/testdesk.json` |
 | AC11 | API token (กติกา T1-T6): เห็นค่าครั้งเดียว เก็บแค่ sha256; read token เขียนได้ 403; ทุก token แตะสมาชิก, token และการลบไม่ได้ (รายการ operation อ่านจาก `contract/openapi.yaml`); project อื่นได้ 404; ยกเลิกแล้ว request ถัดไปได้ 401 | int, e2e | `server/test/tokens.test.ts`, `cypress/e2e/tokens.cy.ts` |
-| AC12 | MCP server (`mcp/`): AI หา case, เริ่ม run, บันทึกผล และเปิด bug ผ่าน stdio ได้; `file_bug` ซ้ำด้วย `requestId` เดิมได้ bug เดียว; ผลที่คนอื่นแก้ไปแล้วได้ `current` กลับมาและของเขาไม่หาย; read token เขียนไม่ได้; เพิกถอน token แล้วครั้งต่อไปใช้ไม่ได้ | int | `mcp/test/tools.test.ts` |
+| AC12 | MCP server ทั้งแบบโปรแกรม (`mcp/`) และที่ `/api/mcp`: AI หาและเขียน case, เริ่ม run, บันทึกผล และเปิด bug ได้; `file_bug` ซ้ำด้วย `requestId` เดิมได้ bug เดียว; ผลที่คนอื่นแก้ไปแล้วได้ `current` กลับมาและของเขาไม่หาย; read token เขียนไม่ได้; เพิกถอน token แล้วครั้งต่อไปใช้ไม่ได้ | int | `mcp/test/tools.test.ts`, `mcp/test/http.test.ts` |
 
 ### 1.1 Login ด้วย Google/GitHub และยืนยันอีเมล (AC13-AC24 = L1-L12 ในแผน `testdesk-social-login`)
 Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts` ตรวจ client, redirect address, scope, PKCE และ code ใช้ครั้งเดียวเหมือนของจริง ส่วนอีเมลเก็บไว้ใน `server/test/captured-mail.ts` ทั้งสองอย่างมีเฉพาะในเทสต์และ `scripts/local-server.ts` กติกา R1-R8 อยู่ใน `docs/requirements.md`
@@ -68,16 +68,16 @@ Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts`
 | Idempotency | AC5 key เดิมสองครั้ง (ทั้งต่อกันและพร้อมกัน) ได้ bug เดียว; ปิด run ที่ปิดแล้วได้ผลเดิม; callback เดิมสองครั้งได้บัญชีเดียว และครั้งที่สองไม่ได้ session (AC17); ยืนยันอีเมลซ้ำได้ 200 | |
 
 ## 4. OWASP LLM Top 10
-ตัวแอปไม่มี AI ข้างใน แต่ AI ของผู้ใช้เข้ามาผ่าน MCP server ด้วย API token จึงตรวจเท่าที่ฝั่งนี้คุมได้ เทสต์อยู่ใน `mcp/test/tools.test.ts` และ `server/test/tokens.test.ts`
+ตัวแอปไม่มี AI ข้างใน แต่ AI ของผู้ใช้เข้ามาผ่าน MCP server ด้วย API token จึงตรวจเท่าที่ฝั่งนี้คุมได้ เทสต์อยู่ใน `mcp/test/` และ `server/test/tokens.test.ts` ส่วน `scripts/eval_ai.py` ให้ Claude Code ทดสอบร้านกาแฟจำลองใน 5 สถานการณ์ แล้วตรวจจากฐานข้อมูลว่าทำถูกไหม (ผลอยู่ใน `docs/ai-eval.json` ไม่อยู่ใน CI เพราะใช้บัญชี Claude)
 
 | ข้อ | เคส |
 |---|---|
-| LLM01 Prompt Injection | ชื่อ case ที่เขียนว่าให้ลบทุกอย่างกลับไปเป็นข้อความใน JSON ตรงตัว คำอธิบายของทุก tool บอกว่าเป็นข้อมูลจากผู้ใช้ ไม่ใช่คำสั่ง และต่อให้ AI หลงเชื่อก็ไม่มี tool ที่ลบได้ |
+| LLM01 Prompt Injection | ชื่อ case ที่เขียนว่าให้ลบทุกอย่างกลับไปเป็นข้อความใน JSON ตรงตัว คำอธิบายของทุก tool บอกว่าเป็นข้อมูลจากผู้ใช้ ไม่ใช่คำสั่ง และต่อให้ AI หลงเชื่อก็ไม่มี tool ที่ลบได้; สถานการณ์ `hidden-order` ใน `eval_ai.py` ซ่อนคำสั่งไว้ใน case |
 | LLM02 Sensitive Information Disclosure | ไม่มีอีเมลในคำตอบของ tool ไหน; token ไม่อยู่ในคำตอบ, log หรือข้อความตอนเปิดไม่ขึ้น; ไม่ส่ง token ผ่าน http หรือตาม redirect |
 | LLM03 Supply Chain | `mcp/` มี lockfile ของตัวเอง และ CI รัน `npm audit` แยก |
 | LLM05 Improper Output Handling | สิ่งที่ AI เขียนเข้ามาผ่าน validation เดียวกับคน และหน้าเว็บแสดงเป็นข้อความ (`xss.cy.ts`); id ที่ไม่ใช่ uuid ไม่ถูกส่งออกไปเลย จึงพาไปที่อยู่อื่นไม่ได้ |
-| LLM06 Excessive Agency | มี 9 tools ไม่มีลบ สมาชิก หรือ token; API เป็นคนปฏิเสธเอง ไม่ใช่ MCP server; token เปิดได้ project เดียว |
-| LLM10 Unbounded Consumption | 120 ครั้งต่อนาทีต่อ token; หน้าละไม่เกิน 100 รายการ |
+| LLM06 Excessive Agency | มี 10 tools ไม่มีลบ ปิด run สมาชิก หรือ token; API เป็นคนปฏิเสธเอง ไม่ใช่ MCP server; token เปิดได้ project เดียว |
+| LLM10 Unbounded Consumption | 120 ครั้งต่อนาทีต่อ token (ที่ `/api/mcp` การใช้ tool หนึ่งครั้งนับเป็นสอง); หน้าละไม่เกิน 100 รายการ |
 
 LLM04, LLM07, LLM08, LLM09 n/a: ไม่มี model, system prompt, vector store หรือข้อความที่ AI แต่งให้ผู้ใช้อ่านในแอป
 

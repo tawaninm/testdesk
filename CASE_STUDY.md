@@ -21,7 +21,7 @@ It was also my first project with Vue and Cypress.
 - A bug report that starts from the failed result with the steps already filled in.
 - A dashboard with the pass rate of the last runs and the bugs that are not fixed yet.
 - Login with a password, Google or GitHub. Projects are shared only between people whose email is verified.
-- API tokens for one project, and an MCP server through which an AI assistant reads cases, records results and reports bugs.
+- API tokens for one project, and an MCP server through which an AI assistant reads and writes cases, records results and reports bugs. A plugin for Claude Code installs it with one line.
 
 ## Decisions
 
@@ -33,7 +33,7 @@ It was also my first project with Vue and Cypress.
 | Someone opens a project they are not in | 404, the same as for a project that does not exist | 403 would confirm that the id is real |
 | Where to count failed logins | In the database | Serverless instances do not share memory |
 | Somebody opened an account with my address before me | When I log in with Google or GitHub it becomes mine, and the old password, sessions and API tokens stop | Otherwise the first person keeps a way into an account I trust |
-| What may an AI assistant do | Read, start runs, record results, report bugs. No tool and no token deletes | Text in a case can tell an assistant to delete things. It cannot do what has no route |
+| What may an AI assistant do | Read, write cases, start runs, record results, report bugs. No tool deletes or closes a run | Text in a case can tell an assistant to delete things. It cannot do what has no route |
 | Prisma or SQL by hand | SQL by hand | The queries can be read and discussed in the code |
 
 ## How it was built
@@ -48,8 +48,9 @@ A separate agent, which had not built the app, did the UX audit. Its report is i
 
 ## Results on 24 December 2026
 
-- 559 unit and API tests, 231 Cypress tests, 11 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
+- 559 unit and API tests, 231 Cypress tests, 29 tests of the MCP server and a Postman collection of 70 requests with 105 checks pass in CI, on PostgreSQL 18.
 - The same Postman collection passes against the live app.
+- Claude Code tested a small coffee shop through testdesk in five situations, three times each: normal results, a bug that is known already, a page behind a login, a colleague who was faster, and an order hidden in a test case. The database had the right answer 15 of 15 times. It was 15 of 15 without the skill too, so these situations do not show what the skill adds to the short instructions of the server. Raw result: [docs/ai-eval.json](docs/ai-eval.json).
 - Lighthouse on the login page: performance 99 on mobile and 100 on desktop, accessibility 100.
 - The UX audit and two code reviews of the first version found 25 critical and major defects. All were fixed, each after a failing test.
 - Login and API tokens got their own security reviews. What they found that mattered was fixed the same way.

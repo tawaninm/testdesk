@@ -82,11 +82,12 @@ npm run typecheck && npm run lint
 npm run test:unit                    # rules without a database
 npm run test:int                     # the API; uses TEST_DATABASE_URL, or PGlite when it is not set
 python scripts/verify.py e2e         # builds the app and runs every Cypress spec
-python scripts/verify.py mcp         # starts the MCP server and talks to it as an assistant does
+python scripts/verify.py mcp         # talks to the MCP server as an assistant does, as a program and over HTTP
+python scripts/eval_ai.py            # Claude Code tests a small shop through it, 30 times; uses your Claude account
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 231 browser tests, 105 Postman checks and 11 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 231 browser tests, 105 Postman checks and 29 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.
