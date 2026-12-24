@@ -100,6 +100,36 @@ describe("API tokens on the members page", () => {
     });
   });
 
+  it("the dialog has the commands for the assistant one picks, the same as in the docs, and forgets them with the token", () => {
+    onMembersPage(() => {
+      section().find('a[href="/docs/ai"]').should("be.visible");
+      cy.window().then((win) => { cy.stub(win.navigator.clipboard, "writeText").as("copied").resolves(); });
+      create("My assistant", "Read and write");
+      dialog().find("input[readonly]").invoke("val").then((value) => {
+        const token = String(value);
+        const shown: Record<string, string[]> = {};
+        dialog().find('input[name="assistant"]:checked').parent().should("have.text", "Claude Code");
+        for (const name of ["Claude Code", "agy", "Another assistant"]) {
+          dialog().contains("label", name).click();
+          dialog().find("pre").should("have.length.at.least", 1).then(($pre) => { shown[name] = $pre.toArray().map((pre) => pre.textContent!); });
+        }
+        dialog().contains("label", "agy").click();
+        dialog().find("pre").first().parent().within(() => { cy.contains("button", "Copy").click(); });
+        cy.get("@copied").should("have.been.calledOnce").its("firstCall.args.0").should("contain", `Bearer ${token}`);
+        checkEveryWidth();
+        dialog().within(() => button("Done").click());
+        dialog().should("not.exist");
+        cy.document().then((doc) => { expect(doc.documentElement.outerHTML).not.to.contain(token); });
+        cy.request("/connect-ai.md").its("body").then((docs: string) => {
+          for (const [name, commands] of Object.entries(shown)) for (const command of commands) {
+            const inDocs = command.replaceAll(token, "YOUR_TOKEN").replaceAll(Cypress.config("baseUrl")!, "https://testdesk-five.vercel.app");
+            expect(docs, name).to.contain(inDocs);
+          }
+        });
+      });
+    });
+  });
+
   it("a list that does not load, and a token that another owner revoked meanwhile", () => {
     onMembersPage((project, url) => {
       section().should("contain.text", "No tokens yet"); // the first load is over, so it does not take the failure below

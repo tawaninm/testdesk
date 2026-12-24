@@ -36,7 +36,7 @@ Make a token on the Members page of a project (owners only). Then type this in C
 /plugin install testdesk --marketplace tawaninm/testdesk
 ```
 
-The plugin is this repository: [`skills/testdesk`](skills/testdesk/SKILL.md) says how to test, and the MCP server at `/api/mcp` has the tools. Other assistants can use the address or start `mcp/` as a program: [three ways to connect](https://testdesk-five.vercel.app/docs#for-ai-assistants).
+The plugin is this repository: [`skills/testdesk`](skills/testdesk/SKILL.md) says how to test, and the MCP server at `/api/mcp` has the tools. agy and other assistants: [commands for each one](https://testdesk-five.vercel.app/docs/ai).
 
 Ten tools: `get_project`, `list_cases`, `get_case`, `list_runs`, `get_run`, `list_bugs`, `create_case`, `start_run`, `record_result`, `file_bug`. What the assistant does appears in the name of the owner who made the token, and revoking the token stops it at once.
 
@@ -87,7 +87,7 @@ python scripts/eval_ai.py            # Claude Code tests a small shop through it
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 231 browser tests, 105 Postman checks and 29 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 234 browser tests, 105 Postman checks and 29 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.

@@ -2,10 +2,14 @@
 // The docs, for everybody: no login, and nothing here asks the API.
 import { onMounted } from "vue";
 import { RouterLink, useRoute } from "vue-router";
-import guide from "virtual:guide";
+import pages from "virtual:guide";
+import CodeBlock from "../components/CodeBlock.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { useToastStore } from "../stores/toast.ts";
 import { IconCopy, IconFile, IconForward } from "../icons.ts";
+
+const { page } = defineProps<{ page: keyof typeof pages }>();
+const guide = pages[page]; // the links between the two pages load the page anew, so it never changes
 
 const toast = useToastStore();
 const route = useRoute();
@@ -32,20 +36,29 @@ onMounted(() => document.getElementById(route.hash.slice(1))?.scrollIntoView());
     <main class="docs-main">
       <PageHeader :title="guide.title">
         <template #actions>
-          <a href="/docs.md" class="btn"><IconFile />Open Markdown</a>
+          <a :href="guide.file" class="btn"><IconFile />Open Markdown</a>
           <button type="button" class="btn btn-primary" @click="copy"><IconCopy />Copy as Markdown</button>
         </template>
       </PageHeader>
       <div class="docs-columns">
-        <nav aria-label="On this page">
+        <nav aria-label="Docs">
+          <ul class="docs-pages">
+            <li><a href="/docs" :aria-current="page === 'guide' ? 'page' : undefined">Guide</a></li>
+            <li><a href="/docs/ai" :aria-current="page === 'ai' ? 'page' : undefined">{{ pages.ai.title }}</a></li>
+          </ul>
           <ul>
             <li v-for="heading in guide.headings" :key="heading.id">
               <a :href="`#${heading.id}`">{{ heading.text }}</a>
             </li>
           </ul>
         </nav>
-        <!-- eslint-disable-next-line vue/no-v-html -- docs/guide.md from this repository, rendered at build time; no user text -->
-        <article v-html="guide.html" />
+        <article>
+          <template v-for="(part, index) in guide.parts" :key="index">
+            <CodeBlock v-if="'code' in part" :code="part.code" :label="part.label" />
+            <!-- eslint-disable-next-line vue/no-v-html -- docs/*.md from this repository, rendered at build time; no user text -->
+            <div v-else v-html="part.html" />
+          </template>
+        </article>
       </div>
     </main>
   </div>
@@ -118,6 +131,16 @@ nav a:not(:hover) {
   text-decoration: none;
 }
 
+.docs-pages {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-rule);
+}
+
+nav a[aria-current="page"] {
+  font-weight: var(--font-weight-bold);
+}
+
 article {
   grid-column: 1;
   grid-row: 1;
@@ -130,7 +153,7 @@ article :deep(:is(p, ul, ol)) {
   max-width: 68ch;
 }
 
-article :deep(:is(p, ul, ol, table, pre)) {
+article :deep(:is(p, ul, ol, table)) {
   margin: 0 0 var(--space-4);
 }
 
@@ -182,9 +205,6 @@ article :deep(code) {
 }
 
 article :deep(pre) {
-  padding: var(--space-4);
-  overflow-x: auto;
-  background-color: var(--color-surface-muted);
   overflow-wrap: normal;
 }
 

@@ -48,7 +48,15 @@ export const router = createRouter({
       path: "/docs",
       name: "docs",
       component: () => import("../views/DocsView.vue"),
+      props: { page: "guide" },
       meta: { title: "Docs" },
+    },
+    {
+      path: "/docs/ai",
+      name: "docs-ai",
+      component: () => import("../views/DocsView.vue"),
+      props: { page: "ai" },
+      meta: { title: "Connect an AI assistant" },
     },
     {
       path: "/verify-email",
@@ -156,7 +164,7 @@ router.beforeEach(async (to, from) => {
     useAuthStore().forget();
     useProjectsStore().reset();
   }
-  if (to.name === "docs") return true; // readable without an account, and while the API is asleep
+  if (to.name === "docs" || to.name === "docs-ai") return true; // readable without an account, and while the API is asleep
   if (to.name === "verify-email") return useVerificationStore().take(to) ?? true; // asks who is logged in itself
   if (to.name === "login") void useProvidersStore().load(); // together with the question below, so the form does not move
   const auth = useAuthStore();

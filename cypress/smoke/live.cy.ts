@@ -38,6 +38,9 @@ describe("the live app", () => {
     cy.request("/openapi.yaml").its("body").should("match", /^openapi: 3\.1/);
     cy.visit("/docs");
     cy.contains("h1", "testdesk docs").should("be.visible");
+    cy.request("/connect-ai.md").its("body").should("match", /^# Connect an AI assistant\n/);
+    cy.visit("/docs/ai");
+    cy.contains("h1", "Connect an AI assistant").should("be.visible");
   });
 
   it("a visitor logs in with a demo account, opens each page of a project, and logs out", () => {
