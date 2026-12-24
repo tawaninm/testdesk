@@ -384,7 +384,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"answers 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"providers holds only google and github\", () => { const p = pm.response.json().providers; pm.expect(p).to.be.an(\"array\"); p.forEach((x) => pm.expect([\"google\", \"github\"]).to.include(x)); });",
+                  "pm.test(\"providers holds only google and github, mail is yes or no\", () => { pm.expect(pm.response.json().mail).to.be.a(\"boolean\"); const p = pm.response.json().providers; pm.expect(p).to.be.an(\"array\"); p.forEach((x) => pm.expect([\"google\", \"github\"]).to.include(x)); });",
                   "pm.collectionVariables.set(\"providers\", JSON.stringify(pm.response.json().providers));"
                 ]
               }

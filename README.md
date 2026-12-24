@@ -84,7 +84,7 @@ python scripts/verify.py mcp         # starts the MCP server and talks to it as 
 python scripts/verify.py postman     # runs postman/testdesk.postman_collection.json: every endpoint, and the refusals
 ```
 
-CI runs all of it on every push, on Postgres 18: 550 unit and API tests, 228 browser tests, 105 Postman checks and 11 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
+CI runs all of it on every push, on Postgres 18: 559 unit and API tests, 231 browser tests, 105 Postman checks and 11 tests of the MCP server on 24 December 2026. [docs/test-plan.md](docs/test-plan.md) ties each acceptance criterion and each point of the OWASP Top 10 to the test that covers it. Some examples:
 
 - `authz.test.ts` reads every operation from the OpenAPI file and calls it with the wrong account, so a new route without a guard fails the build.
 - `xss.cy.ts` puts markup in every text field and checks on each page that it is shown as text.
@@ -107,7 +107,7 @@ File attachments, notifications by email, password reset, Jira or GitHub sync, l
 Live at https://testdesk-five.vercel.app: the pages as static files and the API as one function on Vercel, next to a Postgres on Neon, both in Singapore. A push to `main` deploys. `vercel.json` holds the routes and the security headers of the pages; the local server sends the same headers, so the browser tests run under the same Content-Security-Policy.
 
 - `npm run migrate` applies the files of `db/migrations` that the database in `DATABASE_URL` has not had yet. Run it before the push that needs them.
-- Google and GitHub logins and the verification mails switch on by themselves when their variables are set in Vercel; without them only the password form shows.
+- Google and GitHub logins and the verification mails switch on by themselves when their variables are set in Vercel; without them only the password form shows. Mails also need a sender with your own domain: one of `resend.dev` counts as none, because Resend delivers it only to the owner of the account.
 - `python scripts/verify.py prod` runs the Postman collection and a short browser visit against the live app.
 
 ## Sample data

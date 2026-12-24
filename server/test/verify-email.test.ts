@@ -280,6 +280,10 @@ describe("AC20 send again", () => {
 });
 
 describe("AC21 adding somebody to a project", () => {
+  /** A second owner next to one who is not verified, who could not add them. */
+  const joinAsOwner = (projectId: string, userId: string) =>
+    pool.query("insert into members (project_id, user_id, role) values ($1, $2, 'owner')", [projectId, userId]);
+
   it("is refused until the email is verified", async () => {
     const owner = await signup("Owner");
     const { id } = await newProject(owner.client);
@@ -304,7 +308,7 @@ describe("AC21 adding somebody to a project", () => {
     const nok = await newcomer();
     const other = await signup("Owner");
     const { id } = await newProject(nok.client);
-    ok(await nok.client.post(`/projects/${id}/members`, { email: other.email, role: "owner" }), 201);
+    await joinAsOwner(id, other.user.id);
     let removed = false;
     const meanwhile = new Proxy(pool, {
       get(target, name) {
@@ -324,9 +328,26 @@ describe("AC21 adding somebody to a project", () => {
     expectError(await nok.client.get(`/projects/${id}`), 404);
   });
 
-  it("the owner who is not verified is already a member: that is what the answer says", async () => {
+  it("an owner who is not verified is already a member: that is what the answer to another owner says", async () => {
     const nok = await newcomer();
+    const other = await signup("Owner");
     const { id } = await newProject(nok.client);
-    expectError(await nok.client.post(`/projects/${id}/members`, { email: nok.email }), 409, "already_member");
+    await joinAsOwner(id, other.user.id);
+    expectError(await other.client.post(`/projects/${id}/members`, { email: nok.email }), 409, "already_member");
+  });
+
+  it("R9: an owner who is not verified adds nobody, and learns nothing about an address", async () => {
+    const stranger = await newcomer();
+    const { id } = await newProject(stranger.client);
+    const add = (email: string) => stranger.client.post(`/projects/${id}/members`, { email });
+    const [nok, unknown] = [await signup("Nok"), uniqueEmail()];
+    const answers = [await add(nok.email), await add(unknown), await add(stranger.email)];
+    for (const res of answers) expectError(res, 403, "own_email_not_verified");
+    expect(new Set(answers.map((res) => res.text)).size).toBe(1);
+    expectError(await nok.client.get(`/projects/${id}`), 404);
+    expect((await pool.query("select from member_attempts where user_id = $1", [stranger.user.id])).rowCount).toBe(0);
+
+    ok(await confirm(stranger, tokenIn(mail.to(stranger.email)[0])), 200);
+    ok(await add(nok.email), 201);
   });
 });

@@ -35,14 +35,14 @@ const passwordLogin = (email: string, password: string) =>
   anon.post("/auth/login", { email, password }, { "X-Forwarded-For": `198.51.100.${100 + (lastIp++ % 100)}` });
 
 describe("which providers are offered", () => {
-  const providersOf = async (on: ReturnType<typeof createApp>) => ok<{ providers: string[] }>(await request(on).get("/api/auth/providers"), 200);
+  const providersOf = async (on: ReturnType<typeof createApp>) => ok<{ providers: string[]; mail: boolean }>(await request(on).get("/api/auth/providers"), 200);
 
-  it("those that are set up, Google first", async () => {
-    expect(await providersOf(app)).toEqual({ providers: ["google", "github"] });
+  it("those that are set up, Google first, and whether mails go out", async () => {
+    expect(await providersOf(app)).toEqual({ providers: ["google", "github"], mail: true });
     const { google, github } = FAKE_CLIENTS;
-    expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github, google } }))).toEqual({ providers: ["google", "github"] });
-    expect(await providersOf(createApp({ pool, origin: ORIGIN }))).toEqual({ providers: [] });
-    expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github: FAKE_CLIENTS.github } }))).toEqual({ providers: ["github"] });
+    expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github, google } }))).toEqual({ providers: ["google", "github"], mail: true });
+    expect(await providersOf(createApp({ pool, origin: ORIGIN }))).toEqual({ providers: [], mail: false });
+    expect(await providersOf(createApp({ pool, origin: ORIGIN, ...SOCIAL, oauth: { github: FAKE_CLIENTS.github }, mailer: undefined }))).toEqual({ providers: ["github"], mail: false });
   });
 
   it("one that is not set up, and one that does not exist, are not found", async () => {

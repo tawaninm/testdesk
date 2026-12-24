@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import type { Pool } from "pg";
-import { NotFoundError, UnauthenticatedError } from "../errors.ts";
+import { ForbiddenError, NotFoundError, UnauthenticatedError } from "../errors.ts";
 import { rejectToken, requireProjectOwner } from "../middleware/projectMember.ts";
 import { validateBody } from "../middleware/validateBody.ts";
 import { limitMemberTries } from "../services/authService.ts";
@@ -91,6 +91,9 @@ export function createProjectScopedRouter(pool: Pool): Router {
       }
       if (!req.user) {
         throw new UnauthenticatedError();
+      }
+      if (!req.user.emailVerified) { // before anything is looked up: the answer tells nothing about the address
+        throw new ForbiddenError("own_email_not_verified", "Verify your own email first");
       }
       await limitMemberTries(pool, req.user.id);
       const member = await addMember(pool, req.project.projectId, req.body as AddMemberInput);

@@ -152,8 +152,12 @@ describe("login screen", () => {
     button("Log in").should("be.enabled");
   });
 
-  it("tabs work with the arrow keys and say which one is selected", () => {
+  it("tabs work with the words under the form and with the arrow keys, and say which one is selected", () => {
     cy.visit("/login");
+    cy.contains("p", "No account?").contains("button", "Sign up").click();
+    tab("Sign up").should("have.attr", "aria-selected", "true").and("have.focus");
+    cy.contains("p", "Have an account?").contains("button", "Log in").click();
+    tab("Log in").should("have.attr", "aria-selected", "true").and("have.focus");
     cy.get('[role="tablist"]').should("exist");
     tab("Log in").should("have.attr", "aria-selected", "true").focus().type("{rightArrow}");
     tab("Sign up").should("have.attr", "aria-selected", "true").and("have.focus");

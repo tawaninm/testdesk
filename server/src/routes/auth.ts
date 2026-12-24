@@ -96,7 +96,7 @@ export function createAuthRouter({
   });
 
   router.get("/auth/providers", (_req, res) => {
-    res.status(200).json({ providers: listConfiguredProviders(providers) });
+    res.status(200).json({ providers: listConfiguredProviders(providers), mail: mailer !== undefined });
   });
 
   router.get("/auth/oauth/:provider/start", async (req, res) => {

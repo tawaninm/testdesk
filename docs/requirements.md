@@ -33,9 +33,10 @@ Approved by Tawan on 2026-12-23 (plan `testdesk-social-login`). The reason for a
 | R6 An account without a password answers a password login like a wrong password, just as slowly. | The answer does not tell who has an account. |
 | R7 A mail link confirms only the account that is logged in. | Your click on a mail you did not ask for does not confirm a stranger's account in your name. |
 | R8 Until the email is verified the account works, but nobody can add it to a project. | An owner who adds "nok@company.com" gives the project to the real Nok. |
+| R9 An owner whose own email is not verified cannot add anybody. The answer is the same for every address. | Otherwise somebody signs up as "boss@company.com" and invites people in that name, or uses throwaway accounts to find out who has an account. |
 
 - Accounts from before 2026-12-23 and the two demo accounts count as verified.
-- Mails go out through Resend without a domain of our own, so they reach only the owner of that Resend account. Everybody else verifies by logging in with Google or GitHub.
+- Verification mails need a sender with a domain of our own in Resend. There is none yet (Tawan, 2026-12-24), so no mail goes out, no page speaks of one, and everybody verifies by logging in with Google or GitHub. Mails switch on by themselves when `MAIL_FROM` has such a domain.
 - Limits: 30 tries to add a member per person in 15 minutes, because the answer tells who has an account; 40 starts and callbacks per IP in 15 minutes (20 logins); 3 mails an hour with "Send again", also when a mail could not be sent; 20 sign-ups and "Send again" together per IP in 15 minutes. The mail does not hold the name somebody signed up with: it would let anybody send their own text to any address through testdesk.
 - Kept from a provider: which one, the subject, and for a new account name and email. No access token. No code, state, token or secret goes into a log.
 - A provider that is not set up has no link and answers 404. Removing its settings is the way back.
