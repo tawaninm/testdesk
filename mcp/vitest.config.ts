@@ -6,5 +6,6 @@ export default defineConfig({
     include: ["mcp/test/**/*.test.ts"],
     globalSetup: ["server/test/global-setup.ts"],
     testTimeout: 30_000,
+    fileParallelism: false, // the throwaway database takes one connection at a time
   },
 });

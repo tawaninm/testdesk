@@ -43,7 +43,7 @@ On the first visit the page goes dark, one spot at a time stays lit, and a card 
 A step whose spot is not on the page is left out. "Next", "Back", "Done"; "Skip tour" and Escape end all three for this browser (`localStorage` `testdesk.tour`). "Tour" in the top bar shows the tour of the page again. No other page opens one by itself, so nobody is interrupted in a form. It is a native modal dialog: focus stays in the card, the keys of a run are off, and focus goes back afterwards. When the browser cannot store anything, the tour does not open by itself.
 
 ## Screen: docs (`/docs`)
-Open to everybody, without a login and without the API. `docs/guide.md` is the one source: `web/guide-plugin.ts` renders it when the app is built and puts three files next to it, `/docs.md` (the same text), `/openapi.yaml` (the contract) and `/llms.txt` (what an AI finds where).
+Open to everybody, without a login and without the API. `docs/guide.md` is the one source: `web/guide-plugin.ts` renders it when the app is built and puts four files next to it, `/docs.md` (the same text), `/skill.md` (`skills/testdesk/SKILL.md`, how an assistant tests), `/openapi.yaml` (the contract) and `/llms.txt` (what an AI finds where).
 
 - "Copy as Markdown" copies the whole text of `/docs.md`; "Open Markdown" opens the file. When the browser refuses to copy, the message says to use the file.
 - Each heading is a stop on the line and has its own address (`/docs#runs`). "On this page" stands on the right, below 1000 px above the text.

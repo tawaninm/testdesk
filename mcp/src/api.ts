@@ -26,6 +26,13 @@ export interface RequestOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
+export type FetchFn = (address: string, init: RequestInit) => Promise<Response>;
+
+export interface ApiClientConfig extends Config {
+  readonly fetch?: FetchFn;
+  readonly projectId?: string;
+}
+
 export interface ApiClient {
   getProject(): Promise<ApiResult<ProjectSummary>>;
   projectRequest<T>(options: RequestOptions): Promise<ApiResult<T>>;
@@ -70,8 +77,13 @@ function extractFirstProject(res: ApiResult<ProjectSummary[]>): ApiResult<Projec
   return { ok: true, status: res.status, data: first };
 }
 
-export function createApiClient(config: Config): ApiClient {
-  let projectIdPromise: Promise<ApiResult<string>> | null = null;
+export function createApiClient(config: ApiClientConfig): ApiClient {
+  const fetchImpl = config.fetch ?? fetch;
+  // When the caller already authenticated the token (e.g. /api/mcp), reuse its project ID instead of looking it up.
+  let projectIdPromise: Promise<ApiResult<string>> | null =
+    config.projectId !== undefined
+      ? Promise.resolve({ ok: true, status: 200, data: config.projectId })
+      : null;
 
   async function request<T>(options: RequestOptions): Promise<ApiResult<T>> {
     const encodedPath = `/api/${options.segments.map(encodeURIComponent).join("/")}`;
@@ -98,7 +110,7 @@ export function createApiClient(config: Config): ApiClient {
 
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await fetchImpl(url, {
         method: options.method,
         headers,
         body,

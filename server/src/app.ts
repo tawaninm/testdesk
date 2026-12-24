@@ -98,6 +98,7 @@ export function createApp(config: AppConfig): Express {
       providers,
       oauthPerIp: config.oauthPerIp ?? OAUTH_PER_IP,
       mailer: config.mailer,
+      dispatch: app,
     }),
   );
 

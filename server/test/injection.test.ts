@@ -123,6 +123,7 @@ describe("a NUL character is refused, not a 500", () => {
     const { client } = await signup();
     const p = await newProject(client);
     expectError(await client.get(`/projects/${p.id}/cases?q=a%00b`), 400, "validation_failed");
+    expectError(await client.get(`/projects/${p.id}/cases?toString=%00`), 400, "validation_failed"); // a name every object has
   });
 
   it("in a project name", async () => {

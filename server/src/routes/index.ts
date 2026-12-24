@@ -1,3 +1,4 @@
+import type { RequestListener } from "node:http";
 import { Router } from "express";
 import type { Pool } from "pg";
 import type { LogFn } from "../app.ts";
@@ -10,6 +11,7 @@ import { createBugsRouter } from "./bugs.ts";
 import { createCasesRouter } from "./cases.ts";
 import { createDashboardRouter } from "./dashboard.ts";
 import { createHealthRouter } from "./health.ts";
+import { createMcpRouter } from "./mcp.ts";
 import { createProjectScopedRouter, createProjectsRouter } from "./projects.ts";
 import { createRunsRouter } from "./runs.ts";
 import { createTokensRouter } from "./tokens.ts";
@@ -22,6 +24,7 @@ export interface ApiRouterDeps {
   providers: ConfiguredProviders;
   oauthPerIp: number;
   mailer?: Mailer;
+  dispatch: RequestListener;
 }
 
 /**
@@ -30,16 +33,17 @@ export interface ApiRouterDeps {
  *   auth (401/429) -> membership (404) -> token guards (403) -> owner check where needed (403) -> body validation (400) -> handler.
  * Unknown routes fall through to the 404 not_found handler in app.ts.
  */
-export function createApiRouter({ pool, log, origin, signupsPerIp, providers, oauthPerIp, mailer }: ApiRouterDeps): Router {
+export function createApiRouter({ pool, log, origin, signupsPerIp, providers, oauthPerIp, mailer, dispatch }: ApiRouterDeps): Router {
   const router = Router();
   const requireSession = createRequireSession(pool);
   const requireAuth = createRequireAuth(pool);
   const requireProjectMember = createRequireProjectMember(pool);
 
-  // Health (C1), Auth (C2), Projects collection (C3)
+  // Health (C1), Auth (C2), Projects collection (C3), MCP over HTTP (M2)
   router.use(createHealthRouter(pool));
   router.use(createAuthRouter({ pool, log, origin, requireSession, signupsPerIp, providers, oauthPerIp, mailer }));
   router.use(createProjectsRouter({ pool, requireAuth }));
+  router.use("/mcp", createMcpRouter({ requireAuth, dispatch }));
 
   // All routes under /api/projects/:projectId pass through one auth + membership + token guard mount.
   const projectScopedRouter = Router({ mergeParams: true });

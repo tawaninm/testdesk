@@ -204,7 +204,7 @@ function pointerToField(instancePath: string): string {
 }
 
 function extractFields(errors: ErrorObject[] | null | undefined): ErrorFields {
-  const fields: ErrorFields = {};
+  const fields = Object.create(null) as ErrorFields; // no inherited names: a field may be called "toString"
   if (!errors || errors.length === 0) {
     fields.body = "is invalid";
     return fields;
@@ -309,7 +309,7 @@ export const rejectUnstorableText: RequestHandler = (req, _res, next) => {
     return;
   }
 
-  const fields: ErrorFields = {};
+  const fields = Object.create(null) as ErrorFields; // no inherited names: a field may be called "toString"
 
   if (req.body !== undefined) {
     collectUnstorableFields(req.body, fields);

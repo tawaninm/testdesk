@@ -1,0 +1,8 @@
+{
+  "name": "testdesk",
+  "owner": { "name": "tawaninm" },
+  "description": "The testdesk plugin for Claude Code",
+  "plugins": [
+    { "name": "testdesk", "source": "./", "description": "Test with testdesk from Claude Code: a skill and the MCP tools" }
+  ]
+}
