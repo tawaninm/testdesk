@@ -288,8 +288,10 @@ async function handleSignup(event: Event): Promise<void> {
 
         <ProviderLinks class="providers" :next="nextPath" />
 
+        <p class="other-tab">No account? <button type="button" class="in-text" @click="setMode('signup', true)">Sign up</button></p>
+
         <div class="demo">
-          <p>No account? Look around in the sample projects.</p>
+          <p>Only looking? Open the sample projects without an account.</p>
           <div class="demo-buttons words-on-phone">
             <button
               v-for="user in DEMO_USERS"
@@ -377,6 +379,8 @@ async function handleSignup(event: Event): Promise<void> {
         </form>
 
         <ProviderLinks class="providers" :next="nextPath" />
+
+        <p class="other-tab">Have an account? <button type="button" class="in-text" @click="setMode('login', true)">Log in</button></p>
       </div>
     </section>
     <SampleRun class="sample" />
@@ -454,6 +458,25 @@ h1 {
 
 .providers {
   margin-top: var(--space-3);
+}
+
+.other-tab {
+  margin-top: var(--space-4);
+}
+
+/* A button that reads as a link in its sentence: it changes the tab and leads to no other page */
+.in-text {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }
 
 .demo {
