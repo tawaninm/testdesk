@@ -67,16 +67,15 @@ Under "Status", "not fixed yet" shows bugs that are open, in progress or reopene
 
 ## Members
 
-An owner adds people by email. They need a testdesk account with a verified email first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
+An owner adds people by email. Both the owner and the person need a verified email first. Every member can write cases, run them and handle bugs. Only an owner can add or remove members and delete the project.
 
 ## Your account
 
 You can log in with an email and a password, with Google, or with GitHub. All three lead to the same account when the email is the same and Google or GitHub has verified it.
 
-After "Sign up" your email is not verified yet. You can work in your own projects, but nobody can add you to theirs. There are two ways to verify it:
+After "Sign up" your email is not verified yet. You can work in your own projects, but you cannot add people to them, and nobody can add you to theirs. To verify it, log in with Google or GitHub using the same address. Your password stops working then, because somebody else could have signed up with your address.
 
-- Log in with Google or GitHub using the same address. Your password stops working then, because somebody else could have signed up with your address.
-- Open the link in the mail from testdesk while you are logged in. It works once, for 30 minutes. "Send again" on the projects page sends a new one. Mail does not reach every address at the moment, so use Google or GitHub when none arrives.
+testdesk sends no mails at the moment, so there is no link to wait for. If you forget your password, log in with Google or GitHub using the same address.
 
 testdesk keeps your name, your email and your account number at Google or GitHub. It cannot read or change anything there.
 

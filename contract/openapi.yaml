@@ -142,7 +142,7 @@ paths:
     get:
       tags: [auth]
       operationId: listLoginProviders
-      summary: The providers that are set up here; the pages show a link for each
+      summary: The ways to log in and to verify an email that are set up here; the pages offer only these
       security: []
       responses:
         '200':
@@ -151,11 +151,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [providers]
+                required: [providers, mail]
                 properties:
                   providers:
                     type: array
                     items: { $ref: '#/components/schemas/LoginProvider' }
+                  mail: { type: boolean, description: 'Whether verification mails go out. While false, no page speaks of a mail' }
 
   /auth/oauth/{provider}/start:
     parameters:
@@ -364,6 +365,8 @@ paths:
       security: [{ session: [] }]
       description: |
         409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
+        403 is `forbidden` for a member who is no owner, or `own_email_not_verified` while the owner's own email is not
+        verified. That answer is the same for every address, and does not count as a try.
         Each person has 30 tries in 15 minutes over all their projects, whatever the answer.
       requestBody:
         required: true

@@ -14,7 +14,7 @@ const heading = (text: string) => cy.contains("h1", text).should("be.visible");
 /** The link of a provider, by the name a screen reader says. */
 const providerLink = (name: (typeof PROVIDERS)[number]) => cy.get(`main a[href^="/api/auth/oauth/${name.toLowerCase()}/start"]:visible`);
 const next = (href: string | undefined) => new URL(href ?? "", "http://x").searchParams.get("next");
-const providersAre = (...providers: string[]) => cy.intercept("GET", "/api/auth/providers", { providers });
+const providersAre = (providers: string[], mail = true) => cy.intercept("GET", "/api/auth/providers", { providers, mail });
 
 /** The page of the fake provider. */
 function atProvider(name: string, email: string, { verified = true, answer = "Allow" } = {}) {
@@ -77,7 +77,7 @@ describe("the links on the login page", () => {
   });
 
   it("only those that are set up are there; without any, or without an answer, there is no row and no message", () => {
-    providersAre("github");
+    providersAre(["github"]);
     cy.visit("/login");
     providerLink("GitHub").should("be.visible");
     providerLink("Google").should("not.exist");
@@ -301,7 +301,7 @@ describe("the notice for an email that is not verified", () => {
     newcomer().then(({ email }) => {
       newProject("Mine");
       cy.visit("/projects");
-      notice().should("contain.text", `${email} is not verified yet, so nobody can add you to their project. Your own projects work.`)
+      notice().should("contain.text", `${email} is not verified yet, so you cannot share projects with other people. Your own projects work.`)
         .and("contain.text", "Log in with Google or GitHub using this address (your password stops working then), or open the link in our mail.");
       for (const provider of PROVIDERS) providerLink(provider).invoke("attr", "href").then((href) => expect(next(href)).to.equal("/projects"));
       notice().then(([above]) => cy.contains("main a", "Mine").then(([project]) => {
@@ -318,11 +318,21 @@ describe("the notice for an email that is not verified", () => {
   });
 
   it("without providers it speaks of the mail only", () => {
-    providersAre();
+    providersAre([]);
     newcomer();
     cy.visit("/projects");
     notice().should("contain.text", "open the link in our mail").and("not.contain.text", "Google");
     cy.get('main a[href*="/api/auth/oauth/"]').should("not.exist");
+  });
+
+  it("while no mails go out it speaks of Google and GitHub only", () => {
+    providersAre(["google", "github"], false);
+    newcomer();
+    cy.visit("/projects");
+    notice().should("contain.text", "To verify it, log in with Google or GitHub using this address. Your password stops working then.")
+      .invoke("text").should("not.match", /our mail|Send again/i);
+    for (const provider of PROVIDERS) providerLink(provider).should("be.visible");
+    checkEveryWidth();
   });
 
   it("Send again: one mail for a double click, and says where it went, when it was too often, and when it failed", () => {
@@ -375,6 +385,28 @@ describe("the notice for an email that is not verified", () => {
 });
 
 describe("AC21 adding a member whose email is not verified", () => {
+  /** What the owner reads under the field after trying to add this address. */
+  function refusedWith(projectId: string, email: string, message: string) {
+    cy.visit(`/projects/${projectId}/members`);
+    field("Email").type(email);
+    button("Add member").click();
+    expectFieldError("Email", message);
+    field("Email").should("have.focus");
+  }
+
+  it("while no mails go out the advice is Google or GitHub only", () => {
+    providersAre(["google", "github"], false);
+    newcomer("Mali").then((mali) => {
+      signup("Owner");
+      newProject("Team").then(({ id }) => refusedWith(id, mali.email, "This person has not verified their email yet. Ask them to log in with Google or GitHub."));
+    });
+  });
+
+  it("R9: an owner whose own email is not verified is told so", () => {
+    newcomer();
+    newProject("Mine").then(({ id }) => refusedWith(id, uniqueEmail(), "Verify your own email first. The projects page says how."));
+  });
+
   it("is refused under the field, and works after they opened the link", () => {
     newcomer("Mali").then((mali) => {
       mailLink(mali.email).then((link) => {

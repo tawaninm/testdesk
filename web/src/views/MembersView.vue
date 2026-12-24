@@ -13,6 +13,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { refocus } from "../components/refocus.ts";
 import { useAuthStore } from "../stores/auth.ts";
 import { useProjectsStore } from "../stores/projects.ts";
+import { useProvidersStore } from "../stores/providers.ts";
 import { useToastStore } from "../stores/toast.ts";
 import ApiTokens from "../tokens/ApiTokens.vue";
 import { IconCancel, IconDelete, IconRemoveMember, IconSignUp } from "../icons.ts";
@@ -20,6 +21,7 @@ import { IconCancel, IconDelete, IconRemoveMember, IconSignUp } from "../icons.t
 
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
+const providers = useProvidersStore();
 const toast = useToastStore();
 const router = useRouter();
 
@@ -109,7 +111,10 @@ async function handleAddMember(event: Event): Promise<void> {
       } else if (err.status === 409 && err.code === "already_member") {
         emailError.value = "Already a member";
       } else if (err.status === 409 && err.code === "email_not_verified") {
-        emailError.value = "This person has not verified their email yet. Ask them to log in with Google or GitHub, or to open the link in our mail.";
+        await providers.load();
+        emailError.value = `This person has not verified their email yet. Ask them to log in with Google or GitHub${providers.mail ? ", or to open the link in our mail" : ""}.`;
+      } else if (err.status === 403 && err.code === "own_email_not_verified") {
+        emailError.value = "Verify your own email first. The projects page says how.";
       } else if (err.status === 429) {
         emailError.value = formatRateLimitMessage(err.retryAfter);
       } else if (err.status === 400 && err.fields.email) {

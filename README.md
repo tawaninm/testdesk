@@ -107,7 +107,7 @@ File attachments, notifications by email, password reset, Jira or GitHub sync, l
 Live at https://testdesk-five.vercel.app: the pages as static files and the API as one function on Vercel, next to a Postgres on Neon, both in Singapore. A push to `main` deploys. `vercel.json` holds the routes and the security headers of the pages; the local server sends the same headers, so the browser tests run under the same Content-Security-Policy.
 
 - `npm run migrate` applies the files of `db/migrations` that the database in `DATABASE_URL` has not had yet. Run it before the push that needs them.
-- Google and GitHub logins and the verification mails switch on by themselves when their variables are set in Vercel; without them only the password form shows.
+- Google and GitHub logins and the verification mails switch on by themselves when their variables are set in Vercel; without them only the password form shows. Mails also need a sender with your own domain: one of `resend.dev` counts as none, because Resend delivers it only to the owner of the account.
 - `python scripts/verify.py prod` runs the Postman collection and a short browser visit against the live app.
 
 ## Sample data

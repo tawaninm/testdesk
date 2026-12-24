@@ -100,7 +100,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The providers that are set up here; the pages show a link for each */
+        /** The ways to log in and to verify an email that are set up here; the pages offer only these */
         get: operations["listLoginProviders"];
         put?: never;
         post?: never;
@@ -276,6 +276,8 @@ export interface paths {
         /**
          * Add a registered user by email (owner only)
          * @description 409 is `already_member`, or `email_not_verified` when nobody has shown that the address belongs to that account.
+         *     403 is `forbidden` for a member who is no owner, or `own_email_not_verified` while the owner's own email is not
+         *     verified. That answer is the same for every address, and does not count as a try.
          *     Each person has 30 tries in 15 minutes over all their projects, whatever the answer.
          */
         post: operations["addMember"];
@@ -1091,6 +1093,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         providers: components["schemas"]["LoginProvider"][];
+                        /** @description Whether verification mails go out. While false, no page speaks of a mail */
+                        mail: boolean;
                     };
                 };
             };

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createResendMailer } from "./resendMailer.ts";
+import { createResendMailer, reachesEverybody } from "./resendMailer.ts";
 
 let answer: { status: number; body: object } | "never";
 let asked: { authorization: string | undefined; body: unknown }[];
@@ -24,6 +24,14 @@ const from = "testdesk <onboarding@resend.dev>";
 const mail = { to: "nok@example.test", subject: "Verify your email", text: "Open the link", html: "<p>Open the link</p>" };
 const send = () => createResendMailer({ apiKey, from, endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/emails` }).send(mail);
 const failure = () => send().then(() => { throw new Error("expected a rejection, got an answer"); }, (err: Error) => err);
+
+describe("the sender", () => {
+  // Resend delivers mails from its own test domain only to the owner of the account
+  it.each(["testdesk <onboarding@resend.dev>", "onboarding@resend.dev", "testdesk <Onboarding@RESEND.dev> ", "a@mail.resend.dev"])(
+    "%s reaches only ourselves", (address) => { expect(reachesEverybody(address)).toBe(false); });
+  it.each(["testdesk <noreply@example.test>", "noreply@example.test", "resend.dev <noreply@example.test>", "noreply@notresend.dev"])(
+    "%s reaches everybody", (address) => { expect(reachesEverybody(address)).toBe(true); });
+});
 
 describe("a mail through Resend", () => {
   it("is one request with the key, the sender and the mail", async () => {

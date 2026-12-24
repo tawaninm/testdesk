@@ -12,6 +12,11 @@ export interface ResendConfig {
   endpoint?: string;
 }
 
+/** Without a domain of our own the sender is one of resend.dev, and Resend delivers only to the owner of the account. */
+export function reachesEverybody(from: string): boolean {
+  return !/[@.]resend\.dev\s*>?\s*$/i.test(from);
+}
+
 export function createResendMailer(config: ResendConfig): Mailer {
   const endpoint = config.endpoint ?? DEFAULT_ENDPOINT;
 

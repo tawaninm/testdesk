@@ -35,7 +35,7 @@ Google กับ GitHub ในเทสต์คือ `server/test/fake-idp.ts`
 | AC18 | `next` ที่ออกนอกแอป (`//evil.test`, `/\evil.test`, `https:`, มี tab หรือขึ้นบรรทัดใหม่, `/api/...`, ยาวเกิน 2,000) ไปที่ `/`; ที่ถูกต้องยังครบทั้ง query และ hash | int | `oauth.test.ts` |
 | AC19 | บัญชีไม่มีรหัสผ่าน login ด้วยรหัส: 401 เหมือนรหัสผิดทุกตัวอักษร และใช้เวลาตรวจ hash เท่ากัน (R6) | int | `oauth.test.ts` |
 | AC20 | สมัครแล้วส่งอีเมล 1 ฉบับ; token ใช้ได้ครั้งเดียว, 30 นาที, เฉพาะ session ของบัญชีตัวเอง; GET ไม่ทำให้ token หมด; ส่งซ้ำได้ 3 ครั้งต่อชั่วโมง; ส่งไม่สำเร็จแล้วยังสมัครได้ | int | `server/test/verify-email.test.ts` |
-| AC21 | เพิ่มบัญชีที่ยังไม่ยืนยันเป็นสมาชิก: 409 `email_not_verified`; ยืนยันแล้วเพิ่มได้ | int, e2e | `verify-email.test.ts`, `social-login.cy.ts` |
+| AC21 | เพิ่มบัญชีที่ยังไม่ยืนยันเป็นสมาชิก: 409 `email_not_verified`; ยืนยันแล้วเพิ่มได้; เจ้าของที่ยังไม่ยืนยันเพิ่มใครไม่ได้ 403 `own_email_not_verified` (R9) | int, e2e | `verify-email.test.ts`, `social-login.cy.ts` |
 | AC22 | callback สองอันพร้อมกันของคนใหม่ได้บัญชีเดียว และเข้าได้ทั้งคู่ | int (ตรวจจริงบน Postgres 18 ใน CI) | `oauth.test.ts` |
 | AC23 | `createApp` ไม่ยอมเริ่มถ้าใช้ `fakeIdp` นอก localhost หรือบน Vercel | unit | `server/src/app.test.ts` |
 | AC24 | ลิงก์ทั้งสองไปถึงด้วย Tab, axe ไม่พบ serious/critical, ไม่มี scroll แนวนอนที่ 320 px ทั้งหน้า login, verify-email และประกาศยังไม่ยืนยัน | e2e | `social-login.cy.ts` |
