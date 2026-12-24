@@ -273,7 +273,7 @@ def main() -> int:
             print(f"{arm}: {sum(r['passed'] for r in mine)} of {len(mine)}")
     if not args.only and not args.arm and args.model == MODEL:  # a part of the runs is no result
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-        RESULT.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "commit": commit, "model": MODEL, "runs": rows}, indent=1) + "\n", encoding="utf-8")
+        RESULT.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "commit": commit, "model": MODEL, "runs": rows}, indent=1) + "\n", encoding="utf-8", newline="\n")
     return 0 if all(r["passed"] for r in rows if r["arm"] == "skill") else 1
 
 
