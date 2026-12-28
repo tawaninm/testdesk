@@ -6,7 +6,7 @@
 - ทำอะไร: เว็บให้ทีม QA เขียน test case, รัน test run (regression, smoke, UAT), บันทึกผลทีละเคส และเปิด bug report จากเคสที่ fail
 - ระดับ: 2 | Stack: ตามโจทย์ (หน้าประกาศฝึกงานของ HOD: Vue, TypeScript, Node.js, SQL, Cypress, Postman)
 - เอกสาร: `docs/requirements.md`, `docs/pages.md`, `design/tokens.json`, `contract/openapi.yaml`, `db/migrations/`, `docs/test-plan.md`, `docs/glossary.md`
-- แผนและ ticket: `C:\Dev\TAWAN-OS\TAWAN-OS-AGENT\scratch\tasks\hod-vue-test-tracker\` (`plan.md`, `tickets.md`) งาน login Google/GitHub อยู่ที่ `scratch\tasks\testdesk-social-login\`
+- แผนและ ticket (ปิดแล้ว): `C:\Dev\TAWAN-OS\TAWAN-OS-AGENT\99_ARCHIVE\scratch_history\2026-12-24_hod-vue-test-tracker\` (`plan.md`, `tickets.md`) งาน login Google/GitHub อยู่ที่ `99_ARCHIVE\scratch_history\2026-12-24_testdesk-social-login\`
 
 ## คำสั่ง
 ```bash
